@@ -55,9 +55,17 @@ subprojects {
         }
     }
 
+    // What ships targets Java 17, Vaadin 24's floor; the loom modules raise it to 21 in their own
+    // build files. Tests and test fixtures target 21: they run on Vaadin 25, which needs it, and
+    // may need the loom runner.
     java {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    // --release rather than -source/-target alone: javac then also refuses a newer JDK API.
+    // Lazy, so that it sees a module's own targetCompatibility.
+    tasks.withType<JavaCompile>().configureEach {
+        options.release = if (name == "compileJava") java.targetCompatibility.majorVersion.toInt() else 21
     }
 
     // creates a reusable function which configures proper deployment to Maven Central

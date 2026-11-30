@@ -9,6 +9,12 @@ plugins {
     `java-test-fixtures`
 }
 
+// virtual threads: Java 21, unlike the rest of the project's 17
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
 dependencies {
     api(project(":vaadin-uifiber-spi"))
     implementation(libs.slf4j.api)

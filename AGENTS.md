@@ -47,7 +47,7 @@ Every fact lives in exactly one of these; the others link to it.
 ## Conventions
 
 - **Pure Java, no Kotlin** — production code and tests alike.
-- **Java 21 bytecode; the loom runner needs JDK 24+ at runtime.** CI builds on 21 to keep the floor honest.
+- **Java 17 bytecode (`--release 17`, Vaadin 24's floor); loom, the demo and all test code 21; the loom runner needs JDK 24+ at runtime.** CI never runs 17 - the tests' Vaadin 25 needs 21 - so `--release` alone keeps that floor honest; CI's 21 keeps loom's.
 - **Tests: JUnit Jupiter + Karibu-Testing through the Java `LocatorJ` API**, in-JVM without a browser; no mocking library.
 - **Nullability is JSpecify: every package is `@NullMarked`** in its `package-info.java`, so only `@Nullable` is written; a type parameter that admits `null` is `<T extends @Nullable Object>`.
 - **Dependency versions live in `gradle/libs.versions.toml`**, never in a module's `build.gradle.kts`.

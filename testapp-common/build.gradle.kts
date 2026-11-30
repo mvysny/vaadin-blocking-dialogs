@@ -9,6 +9,13 @@ plugins {
     `java-test-fixtures`
 }
 
+// Java 21, unlike the published modules' 17: the demo runs on Vaadin 25 alone, and its background
+// jobs run on virtual threads, which wake UI fibers from a virtual thread
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
 dependencies {
     // the demo is written against the runner-neutral API alone; each app adds its runner
     api(project(":vaadin-blocking-dialogs"))
