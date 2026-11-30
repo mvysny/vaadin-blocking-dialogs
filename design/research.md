@@ -171,3 +171,47 @@ above and cut the fat — a marker already says where a claim came from.
   them. **[src, Vaadin 25.3.0]**
 - Karibu's `MockVaadin.setup()` fires the session init listeners itself, without that catch, so
   there the throw fails `setup()`. **[src, Karibu 2.7.3]**
+
+## R_rpc_dispatch — how a UIDL request reaches a listener, and where it can be wrapped
+
+- `ServerRpcHandler.handleInvocations` applies every `mSync` property value of a request first,
+  then fires their change events, then handles the other invocations in order. Each is bracketed by
+  `RpcInvocationStartedEvent` / `EndedEvent`; a throw goes to the `ErrorHandler` as an `ErrorEvent`
+  carrying the invocation's `StateNode`. **[src, Vaadin 25.3.7]**
+- `ServerRpcHandler.getInvocationHandlers()`, documented as overridable, and
+  `UidlRequestHandler.createRpcHandler()` are protected. **[src]**
+- Request handlers added through `ServiceInitEvent.addRequestHandler()` run before the built-in
+  ones: `VaadinService.init` appends them, then reverses the list. **[src]**
+- With `@Push(transport = WEBSOCKET)` client messages arrive in `PushHandler`'s private
+  `receiveCallback`, which calls `new ServerRpcHandler()` itself. The default, `WEBSOCKET_XHR`, sends
+  them through `UidlRequestHandler`. **[src]**
+- `UI.browserNavigate` answers the client router (`serverConnected` / `serverPaused`) only once
+  `renderViewForRoute`, and every `BeforeLeave` / `BeforeEnter` observer with it, has returned. **[src]**
+- A modal makes the UI element inert (`UIInternals.updateInert`), and `AbstractRpcInvocationHandler`
+  drops an invocation on an inert node unless its listener `allowInert()`s. **[src]**
+- `InMemoryUploadHandler`, `AbstractFileUploadHandler` and `ElementEffect` call `ui.access()`
+  themselves. **[src]**
+- Karibu's `_click()` fires the DOM event straight into the element's `ElementListenerMap`, never
+  through `ServerRpcHandler`. **[src, Karibu 2.7.3]**
+
+## R_access_task_no_request — an access task sees no request; who copes with that
+
+- `VaadinService.runPendingAccessTasks` calls `CurrentInstance.clearAll()`, then
+  `setCurrent(session)`, before each task: `VaadinRequest.getCurrent()` is `null` in every
+  `UI.access()` task, even one a request thread drains at its own ultimate unlock. **[src, Vaadin
+  25.3.7]**
+- `NavigationAccessControl.beforeEnter` reads `VaadinRequest.getCurrent()`; with `null` there is no
+  principal and no role, so the user counts as anonymous: a protected target forwards to the login
+  view or reroutes to an error. Its javadoc names the case, "e.g. in a background thread". **[src]**
+- `RouteConfiguration.getRegisteredAccessibleMenuRoutes` filters by `VaadinRequest.getCurrent()`
+  the same way. **[src]**
+- Vaadin Spring copes: `SpringNavigationAccessControl` falls back to `SecurityContextHolder`, and
+  Spring Boot's `SpringSecurityAutoConfiguration` installs `VaadinAwareSecurityContextHolderStrategy`
+  globally, which reads the context from `VaadinSession.getCurrent()`'s HTTP session. **[src,
+  vaadin-spring 25.4-SNAPSHOT]**
+- `AuthenticationContext.logout()` with no request forces a client roundtrip and logs out in the
+  return-channel listener, since `doLogout` dereferences `VaadinServletRequest.getCurrent()`. **[src,
+  vaadin-spring 25.4-SNAPSHOT]**
+- A UIDL response is written after the handler's `session.unlock()`
+  (`isReadAndWriteOutsideSessionLock()`), so it is still uncommitted while that unlock drains the
+  access tasks. **[src, Vaadin 25.3.7]**
