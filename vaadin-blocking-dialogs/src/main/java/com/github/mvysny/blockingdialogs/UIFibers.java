@@ -111,9 +111,18 @@ public final class UIFibers {
 
     /**
      * Runs {@code body} as a new UI fiber, and returns once it parks or ends: the caller's next line
-     * sees what the UI fiber did up to its first park. Called inside a UI fiber, runs it inline instead -
-     * its parks park the calling UI fiber, and this returns once it ends. No other request of the
-     * session runs before this returns.
+     * sees what the UI fiber did up to then, and the listener's response shows its first dialog. Meant
+     * to be called outside any UI fiber - from a listener, or a Karibu test:
+     * <pre>{@code
+     * UIFibers.runUntilPark(() -> log.add("answer: " + BlockingDialogs.showAndAwait(dialog)));
+     * assertTrue(dialog.isOpened());   // no roundtrip needed
+     * }</pre>
+     * No other request of the session runs before this returns.
+     * <p>
+     * <b>Inside a UI fiber it runs {@code body} inline to its end</b>, starting no UI fiber: a park in
+     * {@code body} parks the calling UI fiber. That is what a caller wants anyway, {@code body} run
+     * through with its dialogs; returning at the first park is only what a listener's thread must do,
+     * so that its response can carry the dialog.
      *
      * @apiNote The exceptions go to the {@link ErrorHandler} as for {@link #runLater}, never to the
      * caller, inline too. A UI fiber that {@code body} wakes - a dialog's OK click - resumes in the
