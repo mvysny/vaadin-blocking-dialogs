@@ -43,6 +43,12 @@ import java.util.function.Supplier;
  * {@link BlockingDialogs} has the dialog helpers on top. A background thread gets into a UI fiber
  * through {@link #access} and {@link #accessSynchronously(UI, Supplier)}.
  * <p>
+ * <b>Only a park releases the lock.</b> A UI fiber holds the session lock while it runs, as a listener
+ * does; {@link #parkAndAwait} and the {@link BlockingDialogs} waits alone release it. IO,
+ * {@code Thread.sleep()} or a bare {@code Future.get()} keep it, and the session freezes until they
+ * return - so the park {@link #runUntilPark} returns at is never an IO wait. Park on long work instead,
+ * as the progress bar above does.
+ * <p>
  * <b>One thread.</b> A UI fiber runs on one thread from start to end, so code after a park sees the
  * thread-locals it saw before - {@link UI#getCurrent()} included, which follows the anchor to a new UI
  * after a {@code @PreserveOnRefresh} reload. {@link com.vaadin.flow.server.VaadinRequest#getCurrent()}
