@@ -120,7 +120,9 @@ each declare their own `open()` / `close()`. So a helper is per type — `Dialog
 answer future, `ConfirmDialog` mapped onto `ConfirmDialogOutcome` — and both live in
 `BlockingDialogs`, over `UIFibers`, so no runner implements or overrides them. Anything else, a fourth
 button or a progress dialog around a job, is the app's own two lines around `parkAndAwait`; the
-testapp shows the progress dialog.
+testapp shows the progress dialog. Why no `awaitInBackground(task)`, a `SwingWorker`: without a
+dialog it is one line, `parkAndAwait` on `supplyAsync`, the result on the caller's stack where
+Swing's comes to `done()`; with one, the executor, the progress and Cancel are the app's.
 
 ## D_loom_servlet — Why does loom ship a servlet that registers nowhere, rather than install its session lock by itself?
 
