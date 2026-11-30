@@ -66,8 +66,9 @@ public final class LoomUIFiberRunner implements UIFiberRunnerSpi {
     /**
      * Called by {@link java.util.ServiceLoader}.
      *
-     * @throws IllegalStateException on Java 21-23 without {@link #ALLOW_PINNING_JDK}, or if the JDK
-     *                               internals the runner reflects into are out of reach.
+     * @throws IllegalStateException on Java 21-23 without {@link #ALLOW_PINNING_JDK}, if the JDK
+     *                               internals the runner reflects into are out of reach, or if
+     *                               {@link Thread#start()} doesn't submit on the caller.
      */
     public LoomUIFiberRunner() {
         checkJdk(Runtime.version().feature(), Boolean.getBoolean(ALLOW_PINNING_JDK));
@@ -92,6 +93,11 @@ public final class LoomUIFiberRunner implements UIFiberRunnerSpi {
      * The first segment runs from inside {@link Thread#start()}, on the calling thread - on a
      * platform thread while a virtual caller waits. Any thread can carry a UI fiber, so the
      * "a thread the runner can't carry" check never throws.
+     *
+     * @throws IllegalStateException as {@link UIFiberRunnerSpi#runUntilFirstPark} says; also if this
+     *                               JDK's {@link Thread#start()} submitted the UI fiber's start
+     *                               elsewhere, which the startup check missed: the UI fiber then runs
+     *                               at the session's next drain of access tasks.
      */
     @Override
     public void runUntilFirstPark(VaadinSession session, Runnable body) {
@@ -106,7 +112,7 @@ public final class LoomUIFiberRunner implements UIFiberRunnerSpi {
         }
         final VirtualThreadAwareLock lock = VirtualThreadAwareLock.asVirtualThreadAware(session.getLockInstance());
         final String name = "blocking-dialogs-ui-fiber-" + fiberCount.incrementAndGet();
-        new SessionCarrier(session, lock, name, body).fiber.start();
+        new SessionCarrier(session, lock, name, body).start();
     }
 
     @Override
@@ -180,7 +186,7 @@ public final class LoomUIFiberRunner implements UIFiberRunnerSpi {
      * else - IO, {@code sleep}, a contended lock - keeps the task, and so the lock, waiting for the UI
      * fiber's next continuation (see {@code D_loom_holds_the_lock}).
      */
-    private static final class SessionCarrier implements Executor {
+    static final class SessionCarrier implements Executor {
         /**
          * The carrier of the UI fiber running on the current thread.
          */
@@ -196,17 +202,19 @@ public final class LoomUIFiberRunner implements UIFiberRunnerSpi {
         private final LockHoldWatchdog handoff;
 
         /**
-         * Whether the next submit - the UI fiber's start - mounts on the calling thread instead of being
-         * queued; that submit clears it. Volatile: the later submits come from whichever thread
-         * unparks the UI fiber.
+         * The thread that created this carrier, holding the session lock: the one submit that mounts
+         * in place - the UI fiber's start - must come from it. {@code null} once that submit came, or
+         * {@link #start} returned. Volatile: the later submits come from whichever thread unparks the
+         * UI fiber.
          */
-        private volatile boolean mountHere = true;
+        private volatile @Nullable Thread startingThread = Thread.currentThread();
 
         /**
-         * Whether the UI fiber is inside {@code park()}, so its next unmount ends the access task and
-         * releases the lock. Written by the UI fiber alone, read by whichever thread resubmits it.
+         * Whether the UI fiber is inside {@code park()}, or not running yet, so its next submit queues an
+         * access task and its next unmount ends that task, releasing the lock. Written by the UI fiber
+         * alone, read by whichever thread resubmits it.
          */
-        volatile boolean releasing;
+        volatile boolean releasing = true;
 
         /**
          * @param lock {@code session}'s lock
@@ -214,6 +222,7 @@ public final class LoomUIFiberRunner implements UIFiberRunnerSpi {
         SessionCarrier(VaadinSession session, VirtualThreadAwareLock lock, String name, Runnable body) {
             this.session = session;
             fiber = LoomUtils.newVirtualThread(this, name, () -> {
+                releasing = false;
                 current.set(this);
                 VirtualThreadAwareLock.enterUIVirtualThread(lock);
                 try {
@@ -235,15 +244,33 @@ public final class LoomUIFiberRunner implements UIFiberRunnerSpi {
         }
 
         /**
+         * Starts the UI fiber, its first segment carried by the calling thread - the one that created
+         * this carrier.
+         *
+         * @throws IllegalStateException if {@link Thread#start()} didn't submit on
+         *                               {@link #startingThread} before returning ({@code R_vt_scheduler}):
+         *                               the UI fiber then waits in the access queue, rather than run
+         *                               without the session lock.
+         */
+        void start() {
+            fiber.start();
+            final boolean mountedHere = startingThread == null;
+            startingThread = null;
+            if (!mountedHere) {
+                throw LoomUtils.startOffTheCaller("This UI fiber runs at the session's next drain of access tasks instead.");
+            }
+        }
+
+        /**
          * Queues {@code continuation} as an access task - or mounts it at once for the UI fiber's
-         * start, as {@link Thread#start()} submits on the starting thread, which holds the lock; or
-         * hands it to the carrier still holding the lock, for an unmount other than a park. Called on
-         * whichever thread starts or unparks the UI fiber.
+         * start submitted on {@link #startingThread}, which holds the lock; or hands it to the carrier
+         * still holding the lock, for an unmount other than a park. Called on whichever thread starts
+         * or unparks the UI fiber.
          */
         @Override
         public void execute(Runnable continuation) {
-            if (mountHere) {
-                mountHere = false;
+            if (startingThread == Thread.currentThread()) {
+                startingThread = null;
                 mount(continuation);
                 return;
             }

@@ -6,6 +6,8 @@
  */
 package com.github.mvysny.blockingdialogs.uifiber.loom;
 
+import org.jspecify.annotations.Nullable;
+
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.util.Objects;
@@ -34,15 +36,48 @@ final class LoomUtils {
     private static volatile Field runContinuation;
 
     /**
-     * Resolves the reflection up front, so that a JDK without it fails at startup rather than at the
-     * first UI fiber.
+     * Resolves the reflection, and probes {@link Thread#start()}, up front, so that a JDK without
+     * either fails at startup rather than at the first UI fiber.
      *
-     * @throws IllegalStateException if this JDK lacks either of the two internals, or
-     *                               {@code --add-opens} is missing.
+     * @throws IllegalStateException if this JDK lacks either of the two internals,
+     *                               {@code --add-opens} is missing, or {@link #startSubmitter()} isn't
+     *                               the calling thread.
      */
     static void checkAvailable() {
         builderConstructor();
         runContinuationField();
+        if (startSubmitter() != Thread.currentThread()) {
+            throw startOffTheCaller("The runner refuses to start.");
+        }
+    }
+
+    /**
+     * The thread on which a virtual thread's {@link Thread#start()} had handed its first continuation
+     * to the scheduler by the time it returned; {@code null} if it hadn't. A UI fiber's first segment
+     * runs under its caller's session lock only if this is the caller ({@code R_vt_scheduler}).
+     */
+    private static @Nullable Thread startSubmitter() {
+        final AtomicReference<@Nullable Thread> submitter = new AtomicReference<>();
+        newVirtualBuilder(continuation -> {
+            submitter.compareAndSet(null, Thread.currentThread());
+            CARRIERS.execute(continuation);
+        }).name("blocking-dialogs-start-probe").start(() -> {
+        });
+        return submitter.get();
+    }
+
+    /**
+     * The failure of a JDK whose {@link Thread#start()} submits a virtual thread's first continuation
+     * later, or on another thread than the caller.
+     *
+     * @param consequence what the runner does about it, as a sentence.
+     */
+    static IllegalStateException startOffTheCaller(String consequence) {
+        return new IllegalStateException("On " + System.getProperty("java.vendor") + " " + Runtime.version()
+                + ", Thread.start() doesn't hand a virtual thread's first continuation to its scheduler on the calling"
+                + " thread before returning, so the loom runner can't run a UI fiber's first segment under its caller's"
+                + " session lock. " + consequence
+                + " Please report it at https://github.com/mvysny/vaadin-blocking-dialogs/issues");
     }
 
     /**

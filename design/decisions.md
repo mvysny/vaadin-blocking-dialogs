@@ -98,7 +98,10 @@ runner**), whose request owes the first-park wait of `D_input_exclusion` anyway.
 `UI.accessSynchronously` beside `UI.access`. Why loom mounts the first segment on the caller
 (`R_vt_scheduler`) rather than drain: a drain also runs the access tasks queued earlier; and a
 virtual caller, which can't mount it, waits while a platform thread carries the segment, rather
-than return early. Why not run the UI fiber on
+than return early. Why check at startup and at every start that the JDK's `start()` submits on the
+caller, rather than trust CI's JDKs: on an app's JDK that submits later or elsewhere, the first
+segment would run there without the session lock. So it mounts in place only on the starting
+thread, elsewhere queues as an access task, late but locked, and the runner throws. Why not run the UI fiber on
 the request thread itself, released at each park: the answering click would wait in the browser for
 the parked request's response (`R_async_push_no_response`), the call could return only at the
 fiber's end, and under Karibu no thread is left to click OK. Why exceptions go to the

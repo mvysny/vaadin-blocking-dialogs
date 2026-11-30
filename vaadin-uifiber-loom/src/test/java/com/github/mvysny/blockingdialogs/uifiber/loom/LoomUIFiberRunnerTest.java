@@ -34,8 +34,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * The loom runner under Karibu. The test thread plays the carrier: it holds the session lock, and
  * each roundtrip drains the access queue, mounting whichever UI fibers have a continuation queued.
- * {@code Contract} calls the runner directly, as the API does; the rest goes through the API, as an
- * app does.
+ * {@code Contract} calls the runner directly, as the API does; {@code Carrier} its carrier, playing a
+ * JDK the tests don't run on; the rest goes through the API, as an app does.
  */
 public class LoomUIFiberRunnerTest {
     private final LoomUIFiberRunner runner = new LoomUIFiberRunner();
@@ -307,6 +307,32 @@ public class LoomUIFiberRunnerTest {
                 }
             });
             assertNotNull(thrown.get());
+        }
+    }
+
+    @Nested
+    public class Carrier {
+        /**
+         * A JDK whose {@link Thread#start()} submits the UI fiber's start on another thread
+         * ({@code R_vt_scheduler}), played by starting it off the thread that created its carrier.
+         */
+        @Test
+        public void aStartSubmittedOffTheCallerWaitsForTheLock() throws InterruptedException {
+            final LoomUIFiberRunner.SessionCarrier carrier = new LoomUIFiberRunner.SessionCarrier(session,
+                    VirtualThreadAwareLock.asVirtualThreadAware(session.getLockInstance()), "test-ui-fiber",
+                    () -> log.add("UI fiber"));
+            final AtomicReference<Throwable> thrown = new AtomicReference<>();
+            Thread.ofPlatform().start(() -> {
+                try {
+                    carrier.start();
+                } catch (Throwable t) {
+                    thrown.set(t);
+                }
+            }).join();
+            assertInstanceOf(IllegalStateException.class, thrown.get());
+            assertEquals(List.of(), log, "the UI fiber ran without the session lock");
+            MockVaadin.clientRoundtrip();
+            assertEquals(List.of("UI fiber"), log);
         }
     }
 
