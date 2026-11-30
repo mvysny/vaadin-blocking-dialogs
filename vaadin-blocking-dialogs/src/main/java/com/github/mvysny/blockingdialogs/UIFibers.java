@@ -49,6 +49,10 @@ import java.util.function.Supplier;
  * return - so the park {@link #runUntilPark} returns at is never an IO wait. Park on long work instead,
  * as the progress bar above does.
  * <p>
+ * <b>A park keeps every other lock.</b> A {@code synchronized} block or a {@code ReentrantLock} held
+ * across a dialog stays held until the user answers: other threads wanting it wait as long, and a
+ * listener that needs it to answer deadlocks the session. Decide under the lock, ask outside it.
+ * <p>
  * <b>One thread.</b> A UI fiber runs on one thread from start to end, so code after a park sees the
  * thread-locals it saw before - {@link UI#getCurrent()} included, which follows the anchor to a new UI
  * after a {@code @PreserveOnRefresh} reload. {@link com.vaadin.flow.server.VaadinRequest#getCurrent()}

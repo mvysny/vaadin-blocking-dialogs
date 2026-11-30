@@ -30,6 +30,11 @@ import com.vaadin.flow.server.VaadinSession;
  * may nest {@code lock()} / {@code unlock()} pairs; anything else on the lock - an {@code unlock()}
  * beyond those, {@code getHoldCount()} - is undefined.
  * <p>
+ * <b>Other locks stay held.</b> A {@code park()} releases the session lock alone: every monitor and
+ * {@code java.util.concurrent} lock the fiber holds stays held while it waits, and the woken fiber
+ * resumes inside them, as after any blocking call. Whoever else wants one waits out the park; a
+ * listener that needs one to wake the fiber deadlocks the session.
+ * <p>
  * <b>The thread.</b> A UI fiber runs on one thread from start to end: {@code Thread.currentThread()}
  * is the same after every {@code park()}, so the thread-locals {@code body} sets survive it -
  * {@code UI.getCurrent()} included. Which thread is the runner's choice - a new virtual thread, a
@@ -57,7 +62,9 @@ public interface UIFiberRunnerSpi {
      * a fiber that parked continues, once woken, on the runner's own thread - never the caller's.
      *
      * @apiNote {@code body} may run on another thread than the caller's, so it can't rely on the
-     * caller's thread-locals; its own survive every park, as the class doc's "The thread" promises.
+     * caller's thread-locals, nor on the caller's locks bar the session's: taking one the caller
+     * holds may deadlock before the first park. Its own thread-locals and locks survive every park -
+     * the class doc's "The thread" and "Other locks stay held".
      * @param session the fiber's session, whose lock it holds; not a UI, since the fiber follows its
      *                anchor to a new UI on a refresh.
      * @param body    the fiber's code; throws nothing.
