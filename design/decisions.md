@@ -218,7 +218,9 @@ costs a platform thread per IO wait — what a plain listener and Swing's EDT pa
 thread-owned and the response needs it anyway. Loom's "a park holds no thread" is for waiting on a
 human. Accepted, two new deadlocks. A UI fiber waiting on what a parked one holds — a row locked
 across a `confirm()` while another tab of the session updates it — waits out the DB's lock
-timeout, as on session-unlock, and as Swing with a `DOCUMENT_MODAL` dialog. A UI fiber waiting on
+timeout, as on session-unlock, and as Swing with a `DOCUMENT_MODAL` dialog. A Java monitor held
+across a park has no timeout, and freezes the session for good where Swing's one EDT would re-enter
+it; the fix is the app's: decide under the lock, ask outside it. A UI fiber waiting on
 a lock its own carrier holds — a listener inside `synchronized (cache)` calling `runUntilPark`, the
 body taking `cache` too — never ends; Swing's EDT would re-enter it, being one thread. The
 session lock is spared: `VirtualThreadAwareLock` makes the UI fiber its carrier's co-owner. Why a

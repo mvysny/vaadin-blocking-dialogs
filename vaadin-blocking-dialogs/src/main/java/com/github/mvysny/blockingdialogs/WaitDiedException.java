@@ -29,7 +29,8 @@ import java.util.concurrent.CancellationException;
  * cancelled {@code SwingWorker.get()} - is an error like any other, and goes to the session's
  * {@link com.vaadin.flow.server.ErrorHandler}. A subtype, so {@code catch (CancellationException e)}
  * still catches both. Not an {@link Error}, which a {@code catch (Exception e)} couldn't swallow: an
- * app that wants that converts it at its own dialog seam.
+ * app that wants that converts it at its own dialog seam, and back to this at the UI fiber's root -
+ * else every dead wait logs as a failed UI fiber.
  */
 public final class WaitDiedException extends CancellationException {
     WaitDiedException(String message, @Nullable Throwable cause) {
