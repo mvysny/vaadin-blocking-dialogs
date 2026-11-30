@@ -21,6 +21,7 @@ public class MainLayout extends AppLayout {
         final Span title = new Span("Vaadin Blocking Dialogs");
         title.getStyle().set("font-size", "var(--lumo-font-size-l)").set("font-weight", "600");
         final PushClock clock = new PushClock();
+        clock.setTestId("push-clock");
         clock.getStyle().set("margin-left", "auto").set("margin-right", "var(--lumo-space-m)")
                 .set("font-variant-numeric", "tabular-nums");
         addToNavbar(new DrawerToggle(), title, clock);

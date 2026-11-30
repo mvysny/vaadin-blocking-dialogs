@@ -43,14 +43,14 @@ Every fact lives in exactly one of these; the others link to it.
 - `vaadin-uifiber-spi` — `UIFiberRunnerSpi`, what a runner implements and no app calls; published. See `D_spi_split`.
 - `vaadin-uifiber-loom` — the virtual-thread runner, on the SPI alone, ported from `../vaadin-loom`; published. Its test fixtures (`MockVirtualThreadAwareServlet`) are not.
 - `vaadin-uifiber-tck` — the tests every runner passes, the SPI's contract and the API's promises: `UIFiberRunnerTck`, which each runner's tests extend once (`LoomTckTest`); never published. See `D_demo_per_runner`.
-- `testapp-common` — the demo's routes and components on the API alone, and in its test fixtures `DemoTest`, every demo test; never published. See `D_demo_per_runner`.
-- `testapp-loom` — the demo as a Vaadin Boot app on the loom runner: `Main`, its servlet, and `LoomDemoTest extends DemoTest`; one app per runner since a classpath holds one (`D_spi_exactly_one`); never published.
+- `testapp-common` — the demo's routes and components on the API alone, and in its test fixtures `DemoTest`, every demo test, and `BrowserDemoTest`, the few that need a browser; never published. See `D_demo_per_runner`.
+- `testapp-loom` — the demo as a Vaadin Boot app on the loom runner: `Main`, its servlet, `LoomDemoTest extends DemoTest` and `LoomBrowserTest extends BrowserDemoTest`; one app per runner since a classpath holds one (`D_spi_exactly_one`); never published.
 
 ## Conventions
 
 - **Pure Java, no Kotlin** — production code and tests alike.
 - **Java 17 bytecode (`--release 17`, Vaadin 24's floor); loom, the demo and all test code 21; the loom runner needs JDK 24+ at runtime.** CI never runs 17 - the tests' Vaadin 25 needs 21 - so `--release` alone keeps that floor honest; CI's 21 keeps loom's.
-- **Tests: JUnit Jupiter + Karibu-Testing through the Java `LocatorJ` API**, in-JVM without a browser; no mocking library.
+- **Tests: JUnit Jupiter + Karibu-Testing through the Java `LocatorJ` API**, in-JVM without a browser; no mocking library. A real browser - DramaFinder over Playwright, `BrowserDemoTest` - only for what crosses the wire, which Karibu can't see: push, the client's request in flight, the RPC path (`R_rpc_dispatch`).
 - **Nullability is JSpecify: every package is `@NullMarked`** in its `package-info.java`, so only `@Nullable` is written; a type parameter that admits `null` is `<T extends @Nullable Object>`.
 - **Dependency versions live in `gradle/libs.versions.toml`**, never in a module's `build.gradle.kts`.
 - **A published module calls `configureMavenCentral("<artifactId>", "<description>")`**; the artifactId is its directory name, the package `com.github.mvysny.blockingdialogs` for `vaadin-blocking-dialogs`, `com.github.mvysny.blockingdialogs.uifiber.<x>` for `vaadin-uifiber-<x>`.
@@ -60,7 +60,8 @@ Every fact lives in exactly one of these; the others link to it.
 
 ## Commands
 
-- `./gradlew` — clean + build (the default tasks): every module's tests and `design/verify_design_tripwires.sh`. CI runs it on push and PR in production mode, JDK 21 and 25 × Oracle, Corretto, Temurin, plus the tripwire as a job of its own (`.github/workflows/gradle.yml`).
+- `./gradlew` — clean + build (the default tasks): every module's tests but the browser ones, and `design/verify_design_tripwires.sh`. CI runs it on push and PR in production mode, JDK 21 and 25 × Oracle, Corretto, Temurin, plus the browser tests and the tripwire as jobs of their own (`.github/workflows/gradle.yml`).
+- `./gradlew :testapp-loom:browserTest` — the demo in headless Chromium (`HEADLESS=false` to watch), installing Playwright's Chromium first; a failure leaves a screenshot in `testapp-loom/build/agent-report/`.
 - `./gradlew :vaadin-uifiber-loom:test --tests "*SomeTest"` — one test class by pattern.
 - `./gradlew :testapp-loom:run` — the demo in embedded Jetty, http://localhost:8080.
 - `./gradlew clean build publish closeAndReleaseStagingRepositories` — release to Maven Central; the full steps are in `CONTRIBUTING.md`.

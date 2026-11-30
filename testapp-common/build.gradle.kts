@@ -26,6 +26,10 @@ dependencies {
     // DemoTest, the scenario tests every app runs by extending it on its own runner
     testFixturesApi(libs.karibu.testing)
     testFixturesApi(libs.junit)
+    // BrowserDemoTest, the tests every app runs in a real browser against itself
+    testFixturesApi(libs.playwright)
+    testFixturesApi(libs.dramafinder)
+    testFixturesApi(libs.vaadin.boot)
 }
 
 // the demo's own sources, shown on its pages by SourceCode

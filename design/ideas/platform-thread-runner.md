@@ -149,4 +149,4 @@ The 2026-09-01 probe (`R_unlock_pushes`, `R_async_push_no_response`) was a throw
 Playwright: button **A** parked the request thread (approach 2), **B** handed off to a worker
 platform thread and parked that (approach 4), **C** was a non-blocking control; `?transport=`
 flipped `ui.getPushConfiguration().setTransport(...)`. For this runner the testapp is the probe:
-the demo's routes in a real browser, plus a double click, a second tab, and both transports.
+its `BrowserDemoTest` subclass, plus a double click and both transports.

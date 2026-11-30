@@ -238,9 +238,10 @@ A classpath holds one runner (`D_spi_exactly_one`), so each runner needs its own
 test run; a copy per runner would drift, and a second runner would pass a weaker copy unnoticed.
 So the routes live in `testapp-common`, on the API alone (**One API, any runner** made visible),
 and each app is `Main`, its servlet and its runner jar. The tests are abstract classes each runner
-extends once: the demo's `DemoTest`, in `testapp-common`'s test fixtures, per app; the SPI's
-contract and the API's tests, `vaadin-uifiber-tck`'s `UIFiberRunnerTck`, per runner module,
-beside its own tests. Their abstract methods return the runner's Karibu servlet; Gradle runs only a
+extends once: the demo's `DemoTest` and `BrowserDemoTest`, in `testapp-common`'s test fixtures,
+per app; the SPI's contract and the API's tests, `vaadin-uifiber-tck`'s `UIFiberRunnerTck`, per
+runner module, beside its own tests. Their abstract methods return the runner's Karibu servlet, or
+the app's `VaadinBoot`; Gradle runs only a
 module's own test classes, and JUnit resolves the inherited `@Nested` scenario classes from that
 subclass, so every runner runs every test. Why not a JUnit `@Suite` per app plus a `ServiceLoader`
 for the servlet: a new dependency, and a missing `META-INF/services` entry fails at run time, where

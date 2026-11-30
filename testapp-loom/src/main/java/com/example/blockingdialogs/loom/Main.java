@@ -13,8 +13,14 @@ import com.github.mvysny.vaadinboot.VaadinBoot;
  */
 public final class Main {
     public static void main(String[] args) throws Exception {
-        new VaadinBoot()
-                .useVirtualThreadsIfAvailable(false)  // the loom runner needs platform request threads
-                .run();
+        newApp().run();
+    }
+
+    /**
+     * @return the demo, not yet started; the browser tests start it too.
+     */
+    public static VaadinBoot newApp() {
+        return new VaadinBoot()
+                .useVirtualThreadsIfAvailable(false);  // the loom runner needs platform request threads
     }
 }

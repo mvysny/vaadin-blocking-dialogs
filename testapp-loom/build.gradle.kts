@@ -45,3 +45,24 @@ application {
     mainClass = "com.example.blockingdialogs.loom.Main"
     applicationDefaultJvmArgs = addOpens
 }
+
+// The browser tests (BrowserDemoTest) start the app and drive it in Chromium: slow, so `test` leaves
+// them out and `browserTest` runs them alone.
+tasks.test {
+    useJUnitPlatform { excludeTags("browser") }
+}
+// DramaFinder never downloads a browser; Playwright's CLI does, once, into ~/.cache/ms-playwright
+val installBrowser = tasks.register<JavaExec>("installBrowser") {
+    description = "Installs the Chromium the browser tests drive."
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass = "com.microsoft.playwright.CLI"
+    args("install", "chromium")
+}
+tasks.register<Test>("browserTest") {
+    description = "Runs the demo's tests in a real browser."
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("browser") }
+    dependsOn(installBrowser)
+}
