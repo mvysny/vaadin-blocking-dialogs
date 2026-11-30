@@ -246,3 +246,19 @@ subclass, so every runner runs every test. Why not a JUnit `@Suite` per app plus
 for the servlet: a new dependency, and a missing `META-INF/services` entry fails at run time, where
 a missing `createServlet` fails to compile. Why not one subclass per scenario: a runner could
 forget one. The cost: the API module tests `RunnerLoader` alone; its other tests run in a runner's.
+
+## D_request_in_ui_fiber — Why does a UI fiber see the request of whoever started or last woke it, rather than none?
+
+Vaadin's own code reads the request, and "capture it before starting the UI fiber" can't reach
+that: plain `NavigationAccessControl` takes the user from it, so a `ui.navigate()` after a
+`confirm()` met an anonymous user (`R_access_task_no_request`). So `runLater`, `runUntilPark` and
+every wake capture the caller's request and response, and the UI fiber binds them for the segment
+that follows - which runs inside that very request, a listener's or the drain of the one whose click
+woke it; for a UIDL request, before its response is written. Why not the starting request for the
+UI fiber's whole life: once it ends, the container recycles it. Why not the login kept in the
+`VaadinSession`, as Vaadin Spring does: `isUserInRole` answers one role at a time, and every app
+would have to wire a security component from a dialogs library; plain `NavigationAccessControl`
+has the same gap with `ui.access()`, so that fix belongs in Flow. Why not a roundtrip on demand, an
+`awaitRequest()`: the app must know when to call it - kept for when an app needs one. The cost: the
+request changes across a park, and a UI fiber a background thread starts or wakes sees none, as an
+access task does.

@@ -117,4 +117,8 @@ public abstract class UIFiberRunnerTck {
     @Nested
     public class Dialogs extends BlockingDialogsTests {
     }
+
+    @Nested
+    public class CurrentRequest extends CurrentRequestTests {
+    }
 }

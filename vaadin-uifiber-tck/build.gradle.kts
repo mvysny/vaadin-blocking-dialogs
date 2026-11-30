@@ -22,4 +22,6 @@ dependencies {
     api(libs.vaadin.core)
     api(libs.karibu.testing)
     api(libs.junit)
+    // the secured route of CurrentRequestTests
+    implementation(libs.jakarta.annotation)
 }

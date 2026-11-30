@@ -28,6 +28,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
@@ -55,9 +56,14 @@ import java.util.function.Supplier;
  * <p>
  * <b>One thread.</b> A UI fiber runs on one thread from start to end, so code after a park sees the
  * thread-locals it saw before - {@link UI#getCurrent()} included, which follows the anchor to a new UI
- * after a {@code @PreserveOnRefresh} reload. {@link com.vaadin.flow.server.VaadinRequest#getCurrent()}
- * and {@link com.vaadin.flow.server.VaadinResponse#getCurrent()} are {@code null} in every UI fiber:
- * capture request-scoped values before starting one.
+ * after a {@code @PreserveOnRefresh} reload.
+ * <p>
+ * <b>The request is the one it runs in.</b> {@link com.vaadin.flow.server.VaadinRequest#getCurrent()}
+ * and {@link com.vaadin.flow.server.VaadinResponse#getCurrent()} are those of whoever started the UI
+ * fiber or last woke it: the listener's, and after a park the click's that answered. A UI fiber that
+ * a background thread starts or wakes sees {@code null}, as a {@link UI#access} task does - so after
+ * a background job, a plain {@code NavigationAccessControl} finds no user. Capture request-scoped
+ * values before such a wait.
  * <p>
  * <b>Lifetime.</b> A wait lives as long as its <i>anchor</i>: the anchor's detach ends it, unless the
  * anchor is attached again by the time the current request is handled ({@code @PreserveOnRefresh}).
@@ -207,7 +213,7 @@ public final class UIFibers {
         Objects.requireNonNull(future);
         checkInUIFiber();
         final VaadinSession session = currentSession();
-        final Completable<T> wakeUp = runner().newCompletable(session);
+        final WakeUp<T> wakeUp = new WakeUp<>(runner().newCompletable(session));
         future.whenComplete((value, failure) -> {
             final Runnable wake = failure == null ? () -> wakeUp.complete(value) : () -> wakeUp.fail(unwrap(failure));
             // an already-done future lands here on the UI fiber itself, which must not park for it
@@ -243,21 +249,21 @@ public final class UIFibers {
      * A new wake-up for the calling UI fiber, for a helper whose listeners hold the lock and so wake it
      * directly: {@link BlockingDialogs#showAndAwait(com.vaadin.flow.component.confirmdialog.ConfirmDialog)}.
      */
-    static <T extends @Nullable Object> Completable<T> newCompletable() {
+    static <T extends @Nullable Object> WakeUp<T> newCompletable() {
         checkInUIFiber();
-        return runner().newCompletable(currentSession());
+        return new WakeUp<>(runner().newCompletable(currentSession()));
     }
 
     /**
      * Parks on {@code wakeUp}, which {@code anchor}'s death fails - {@code future} cancelled with it - and
-     * on waking makes current the UI the anchor was last attached to: that follows a
-     * {@code @PreserveOnRefresh} migration, and survives a dialog removed once answered.
+     * on waking makes current the UI the anchor was last attached to, and the waker's request: the UI
+     * follows a {@code @PreserveOnRefresh} migration, and survives a dialog removed once answered.
      *
      * @param future the app's future {@code wakeUp} waits for, if any.
      * @throws WaitDiedException     if the anchor died, or the park is interrupted.
      * @throws CancellationException if {@code wakeUp} fails with one.
      */
-    static <T extends @Nullable Object> T awaitAnchored(Component anchor, Completable<T> wakeUp,
+    static <T extends @Nullable Object> T awaitAnchored(Component anchor, WakeUp<T> wakeUp,
                                                          @Nullable CompletableFuture<?> future) {
         final UI ui = Objects.requireNonNull(UI.getCurrent(), "a UI fiber always has a UI");
         final AnchorWatch watch = new AnchorWatch(currentSession(), anchor.getUI().orElse(ui), wakeUp, future);
@@ -265,6 +271,7 @@ public final class UIFibers {
         final Registration onDetach = anchor.addDetachListener(watch::detached);
         // a parked UI fiber isn't running: the runner may run other code on this thread meanwhile
         inUIFiber.remove();
+        CurrentRequest.NONE.bind();
         try {
             return waitUnwrapped(wakeUp::park);
         } finally {
@@ -274,6 +281,7 @@ public final class UIFibers {
             if (watch.ui != null) {
                 CurrentInstance.setCurrent(watch.ui);
             }
+            wakeUp.takeWaker().bind();
         }
     }
 
@@ -303,19 +311,24 @@ public final class UIFibers {
 
     /**
      * {@code body} as the root of a UI fiber, for the runner to run: while it runs,
-     * {@link #isInUIFiber()} holds and {@code ui} with its session and service are current. Throws
-     * nothing.
+     * {@link #isInUIFiber()} holds, {@code ui} with its session and service are current, and so is
+     * the caller's request until a park re-binds it. Throws nothing.
      */
     private static Runnable asUIFiber(UI ui, Runnable body) {
         Objects.requireNonNull(body);
+        // emptied once bound, so that a parked UI fiber keeps no request the container has recycled
+        final AtomicReference<@Nullable CurrentRequest> starter = new AtomicReference<>(CurrentRequest.capture());
         return () -> {
-            // the runner's thread may be the caller's own, which gets its instances back
-            final Map<Class<?>, CurrentInstance> previous = CurrentInstance.setCurrent(ui);
+            // the runner's thread may be the caller's own, which gets all its instances back
+            final Map<Class<?>, CurrentInstance> previous = CurrentInstance.getInstances();
+            CurrentInstance.setCurrent(ui);
+            Objects.requireNonNull(starter.getAndSet(null), "a UI fiber runs once").bind();
             inUIFiber.set(Boolean.TRUE);
             try {
                 runReportingErrors(body);
             } finally {
                 inUIFiber.remove();
+                CurrentInstance.clearAll();
                 CurrentInstance.restoreInstances(previous);
             }
         };
@@ -323,7 +336,8 @@ public final class UIFibers {
 
     /**
      * Runs {@code body} inside the calling UI fiber with {@code ui} current, then brings back the
-     * caller's current instances - but keeps the UI a park inside rebound the caller's own UI to.
+     * caller's current instances - but keeps the UI a park inside rebound the caller's own UI to,
+     * and the request it rebound.
      */
     private static <T extends @Nullable Object> T inline(UI ui, Supplier<T> body) {
         final UI outer = UI.getCurrent();

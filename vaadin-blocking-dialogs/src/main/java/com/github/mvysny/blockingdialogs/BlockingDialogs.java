@@ -88,7 +88,7 @@ public final class BlockingDialogs {
      * @throws WaitDiedException     if the dialog detached without an answer.
      */
     public static ConfirmDialogOutcome showAndAwait(ConfirmDialog dialog) {
-        final Completable<ConfirmDialogOutcome> answer = UIFibers.newCompletable();
+        final WakeUp<ConfirmDialogOutcome> answer = UIFibers.newCompletable();
         final List<Registration> listeners = List.of(
                 dialog.addConfirmListener(new Answer<>(answer, ConfirmDialogOutcome.CONFIRM)),
                 dialog.addRejectListener(new Answer<>(answer, ConfirmDialogOutcome.REJECT)),

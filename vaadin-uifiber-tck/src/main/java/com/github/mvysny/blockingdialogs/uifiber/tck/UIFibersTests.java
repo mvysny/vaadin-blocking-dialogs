@@ -17,7 +17,6 @@ import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.server.ErrorEvent;
 import com.vaadin.flow.server.ErrorHandler;
-import com.vaadin.flow.server.VaadinRequest;
 import com.vaadin.flow.server.VaadinSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -75,21 +74,21 @@ public abstract class UIFibersTests {
             assertEquals(List.of("listener", "UI fiber"), log);
         }
 
+        /**
+         * The request is {@link CurrentRequestTests}'.
+         */
         @Test
-        public void aUIFiberHasUIAndSessionButNoRequest() {
+        public void aUIFiberHasTheUIAndItsSession() {
             final UI ui = UI.getCurrent();
             final AtomicReference<UI> uiSeen = new AtomicReference<>();
             final AtomicReference<VaadinSession> sessionSeen = new AtomicReference<>();
-            final AtomicReference<VaadinRequest> requestSeen = new AtomicReference<>();
             UIFibers.runLater(() -> {
                 uiSeen.set(UI.getCurrent());
                 sessionSeen.set(VaadinSession.getCurrent());
-                requestSeen.set(VaadinRequest.getCurrent());
             });
             MockVaadin.clientRoundtrip();
             assertSame(ui, uiSeen.get());
             assertSame(ui.getSession(), sessionSeen.get());
-            assertNull(requestSeen.get(), "runLater promises no request, under every runner");
             assertSame(ui, UI.getCurrent(), "the caller keeps its own current instances");
         }
 

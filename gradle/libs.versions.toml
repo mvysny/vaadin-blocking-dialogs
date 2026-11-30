@@ -16,6 +16,8 @@ slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
 jspecify = "org.jspecify:jspecify:1.0.1"
 # Vaadin declares it `provided`, so compileOnly(vaadin-core) doesn't bring it
 jakarta-servlet = "jakarta.servlet:jakarta.servlet-api:6.1.0"
+# @PermitAll and friends, which Vaadin's route security reads; `provided` in Vaadin too
+jakarta-annotation = "jakarta.annotation:jakarta.annotation-api:3.0.0"
 vaadin-core = { module = "com.vaadin:vaadin-core", version.ref = "vaadin" }
 vaadin-dev = { module = "com.vaadin:vaadin-dev", version.ref = "vaadin" }
 vaadin-boot = "com.github.mvysny.vaadin-boot:vaadin-boot:13.8"

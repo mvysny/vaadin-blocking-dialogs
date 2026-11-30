@@ -32,19 +32,13 @@ their order, and `D_input_exclusion` holds.
 
 ## What breaks
 
-- **The request's thread-locals.** A UI fiber sees no request
-  (`UIFibersTests.aUIFiberHasUIAndSessionButNoRequest`). Today that hits only code a developer
-  wrapped; auto-wrapped, it hits every listener and the Vaadin code behind it
-  (`R_access_task_no_request`):
-  - plain `NavigationAccessControl` sees every router-link click as anonymous. Spring Boot apps are
-    fine: Vaadin Spring reads the login from the `VaadinSession`;
-  - `AuthenticationContext.logout()` without a request takes a roundtrip and logs out in the
-    return-channel listener - a UI fiber itself now, so `doLogout`'s
-    `VaadinServletRequest.getCurrent()` throws an NPE;
-  - app code: cookies, `VaadinServletRequest.getCurrent()`, Spring's `RequestContextHolder`
-    (`@SessionScope` and `@RequestScope` beans), the logging MDC, tracing contexts.
-
-  The prerequisite: `Q_request_binding`.
+- **The request's thread-locals.** A UI fiber runs on a thread of its own. Vaadin's request and
+  response follow it (`D_request_in_ui_fiber`), so plain `NavigationAccessControl` sees the user on
+  a router-link click, and `AuthenticationContext.logout()` finds its request
+  (`R_access_task_no_request`). Other libraries' thread-locals don't: Spring's
+  `RequestContextHolder` (`@SessionScope` and `@RequestScope` beans), the logging MDC, tracing
+  contexts. Auto-wrapped, that hits every listener rather than the ones a developer chose to wrap
+  (`Q_context_propagation`).
 - **Vaadin's frames park too, not only the app's.** What Vaadin does after the listener returns
   waits for the answer:
   - `UI.browserNavigate` answers the client router only after the `BeforeLeave` observers return
@@ -85,9 +79,10 @@ with an app's own UI subclass. Leaning: keep it explicit.
 
 ## Open questions
 
-- **`Q_request_binding`** - which request a UI fiber sees, if any. The prerequisite, and a problem
-  today already: `ui.navigate()` inside a UI fiber meets plain `NavigationAccessControl` with no
-  request. Answered in `request-in-ui-fibers.md`: the request of whoever started or last woke it.
+- **`Q_context_propagation`** - carry other libraries' thread-locals into the UI fiber too: a
+  snapshot when it starts or is woken, restored for the segment, as the request is
+  (`D_request_in_ui_fiber`)? A pluggable capture-and-restore hook in the API, so it works the same
+  on every runner - or leave it to the app?
 - **`Q_opt_in`** - its own jar, whose `META-INF/services` entry is the switch, or a flag in the API
   jar? A jar is a dependency choice, as the runner is (`D_spi_exactly_one`).
 - **`Q_navigation`** - wrap navigation (`navigation` RPCs and the UI's `ui-navigate` event) or leave

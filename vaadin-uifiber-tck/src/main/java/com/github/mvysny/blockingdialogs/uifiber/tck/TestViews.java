@@ -9,9 +9,13 @@ package com.github.mvysny.blockingdialogs.uifiber.tck;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.router.PreserveOnRefresh;
 import com.vaadin.flow.router.Route;
+import com.vaadin.flow.server.auth.AnonymousAllowed;
+import jakarta.annotation.security.PermitAll;
 
 /**
- * The routes of the tests: somewhere to start, somewhere to navigate away to, and a preserved view.
+ * The routes of the tests: somewhere to start, somewhere to navigate away to, a preserved view,
+ * and a secured view with its login view - secured only where a test installs a
+ * {@link com.vaadin.flow.server.auth.NavigationAccessControl}.
  */
 public final class TestViews {
     private TestViews() {
@@ -28,5 +32,15 @@ public final class TestViews {
     @Route("preserved")
     @PreserveOnRefresh
     public static class PreservedView extends Div {
+    }
+
+    @Route("secured")
+    @PermitAll
+    public static class SecuredView extends Div {
+    }
+
+    @Route("login")
+    @AnonymousAllowed
+    public static class LoginView extends Div {
     }
 }
