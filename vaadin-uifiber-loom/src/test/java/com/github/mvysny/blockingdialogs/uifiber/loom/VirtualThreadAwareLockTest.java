@@ -7,6 +7,7 @@
 package com.github.mvysny.blockingdialogs.uifiber.loom;
 
 import com.github.mvysny.blockingdialogs.UIFibers;
+import com.github.mvysny.blockingdialogs.uifiber.tck.SessionLockTesting;
 import com.github.mvysny.kaributesting.v10.MockVaadin;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.server.VaadinSession;
@@ -160,7 +161,7 @@ public class VirtualThreadAwareLockTest {
         })));
         MockVaadin.clientRoundtrip(true);
         // this test thread holds the session lock again, so the child needs a gap to take it in
-        LoomTests.withSessionLockReleased(() ->
+        SessionLockTesting.withSessionLockReleased(() ->
                 assertTrue(child.get().join(Duration.ofSeconds(5)), "the child never got the session lock"));
         assertTrue(gotTheLock.get(), "the child must have held the real session lock");
         assertEquals(List.of(), reportedErrors);

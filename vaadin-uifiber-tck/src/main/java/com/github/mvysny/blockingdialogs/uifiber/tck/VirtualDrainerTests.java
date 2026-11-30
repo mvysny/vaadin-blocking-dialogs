@@ -4,12 +4,12 @@
  * Licensed under the Apache License, Version 2.0. See the LICENSE file in the
  * project root for the full license text.
  */
-package com.github.mvysny.blockingdialogs.uifiber.loom;
+package com.github.mvysny.blockingdialogs.uifiber.tck;
 
 import com.github.mvysny.blockingdialogs.UIFibers;
 import com.github.mvysny.kaributesting.v10.MockVaadin;
 import com.vaadin.flow.component.UI;
-import org.junit.jupiter.api.AfterEach;
+import com.vaadin.flow.server.VaadinSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -22,26 +22,22 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * A continuation reaching a <i>virtual</i> drainer - a background virtual thread whose
- * {@code ui.access()} found the session lock free - runs before that drainer lets the lock go, as
- * on a platform drainer: {@code runLater} is {@code access(runUntilFirstPark)} on every drainer.
+ * A UI fiber's segment that a <i>virtual</i> drainer runs - a background virtual thread whose
+ * {@code ui.access()} found the session lock free, or a virtual request thread - runs before that
+ * drainer lets the lock go, as on a platform drainer: {@code runLater} is
+ * {@code access(runUntilFirstPark)} on every drainer.
  * <p>
  * The test thread lets the session lock go, so that the virtual thread is the drainer. A platform
  * "request" thread queues on the lock while the virtual thread drains; the fiber's segment must come
  * first.
  */
-public class VirtualDrainerTest {
+public abstract class VirtualDrainerTests {
     private final List<String> log = new CopyOnWriteArrayList<>();
-    private List<Throwable> reportedErrors;
+    private final List<Throwable> reportedErrors = new CopyOnWriteArrayList<>();
 
     @BeforeEach
-    public void setupVaadin() {
-        reportedErrors = LoomTests.setupVaadin();
-    }
-
-    @AfterEach
-    public void tearDownVaadin() {
-        MockVaadin.tearDown();
+    public void recordErrors() {
+        VaadinSession.getCurrent().setErrorHandler(event -> reportedErrors.add(event.getThrowable()));
     }
 
     /**
@@ -51,7 +47,7 @@ public class VirtualDrainerTest {
      * so the request waits for that entry before logging its own; otherwise the two race.
      */
     private Thread queueARequest(CountDownLatch drainerReleased) {
-        return LoomTests.queueARequest(() -> {
+        return SessionLockTesting.queueARequest(() -> {
             try {
                 if (!drainerReleased.await(5, TimeUnit.SECONDS)) {
                     log.add("request took the lock before the drainer returned");
@@ -71,7 +67,7 @@ public class VirtualDrainerTest {
         final UI ui = UI.getCurrent();
         final Thread[] request = new Thread[1];
         final CountDownLatch drainerReleased = new CountDownLatch(1);
-        LoomTests.withSessionLockReleased(() -> {
+        SessionLockTesting.withSessionLockReleased(() -> {
             Thread.ofVirtual().start(() -> {
                 ui.access(() -> {
                     request[0] = queueARequest(drainerReleased);
@@ -147,7 +143,7 @@ public class VirtualDrainerTest {
     public void runUntilParkFromAVirtualThreadReturnsAtTheFirstPark() throws InterruptedException {
         final UI ui = UI.getCurrent();
         final CompletableFuture<String> answer = new CompletableFuture<>();
-        LoomTests.withSessionLockReleased(() ->
+        SessionLockTesting.withSessionLockReleased(() ->
                 Thread.ofVirtual().start(() -> ui.accessSynchronously(() -> {
                     UIFibers.runUntilPark(() -> {
                         log.add("segment");

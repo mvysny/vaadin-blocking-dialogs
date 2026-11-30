@@ -18,19 +18,12 @@ dependencies {
     compileOnly(libs.vaadin.core)
     compileOnly(libs.jakarta.servlet)
 
-    // the API is tested on the real loom runner
-    testImplementation(project(":vaadin-uifiber-loom"))
-    testImplementation(testFixtures(project(":vaadin-uifiber-loom")))
+    // only RunnerLoader is tested here; the rest runs in vaadin-uifiber-tck, once per runner
     testImplementation(libs.vaadin.core)
-    testImplementation(libs.karibu.testing)
+    testImplementation(libs.jakarta.servlet)  // VaadinSession, in the SPI's signatures, needs it to load
     testImplementation(libs.junit)
     testImplementation(libs.slf4j.simple)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-}
-
-// the loom runner reflects into java.lang.VirtualThread and ThreadBuilders$VirtualThreadBuilder (JDK-8308541)
-tasks.withType<Test> {
-    jvmArgs(listOf("--add-opens", "java.base/java.lang=ALL-UNNAMED"))
 }
 
 @Suppress("UNCHECKED_CAST")

@@ -78,7 +78,7 @@ above and cut the fat — a marker already says where a claim came from.
   scheduler may run it right there, and `start()` returns at its first unmount or end. **[src, JBR
   25.0.4; verified, `LoomUIFiberRunnerTest`]**
 - The same from a virtual thread: `start()` calls `scheduler.execute` on the caller. So does an
-  unpark, on the unparking thread. **[verified, JBR 25.0.4, `VirtualDrainerTest`]**
+  unpark, on the unparking thread. **[verified, JBR 25.0.4, `VirtualDrainerTests`]**
 - `Thread.ofVirtual()` inside such a thread inherits its scheduler; `Thread.ofPlatform()` and
   `new Thread()` don't. **[verified, JDK 25, vaadin-loom]**
 - `ExecutorService.shutdownNow()` interrupts parked virtual threads, and the interrupt unparks them
@@ -139,7 +139,7 @@ above and cut the fat — a marker already says where a claim came from.
 - So a carrier that runs it as a `session.access` task and returns with it drops the session lock
   mid-IO: another request ran between two statements, a second thread took the lock mid-read, and
   a double click got in before the first dialog. **[verified 2026-09-24, Vaadin 25.3.0, Karibu
-  2.7.3, JBR 25.0.4 — the probe that became `IoUnmountTest`]**
+  2.7.3, JBR 25.0.4 — the probe that became `KeepsTheLockTests`]**
 - The wake-up comes through the same scheduler, from the waking thread — or from the carrier
   itself, inside the returning `runContinuation`, when an unpark beats the park (`afterYield`) and
   on every `Thread.yield()`. **[src, JDK 25]**

@@ -4,7 +4,7 @@
  * Licensed under the Apache License, Version 2.0. See the LICENSE file in the
  * project root for the full license text.
  */
-package com.github.mvysny.blockingdialogs.uifiber.loom;
+package com.github.mvysny.blockingdialogs.uifiber.tck;
 
 import com.github.mvysny.blockingdialogs.BlockingDialogs;
 import com.github.mvysny.blockingdialogs.ConfirmDialogOutcome;
@@ -13,8 +13,6 @@ import com.github.mvysny.kaributesting.v10.MockVaadin;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -33,22 +31,12 @@ import static com.github.mvysny.kaributesting.v10.LocatorJ._find;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * A UI fiber that unmounts for anything but a {@code park()} - a socket read, {@code sleep}, a
- * yield - keeps the session lock: the UIFiberRunnerSpi's "The lock". A platform "request" thread
- * queues on the lock meanwhile, and must get it only once the UI fiber parks or ends.
+ * A UI fiber waiting on anything but a {@code park()} - a socket read, {@code sleep}, a yield - keeps
+ * the session lock: the UIFiberRunnerSpi's "The lock". A platform "request" thread queues on the
+ * lock meanwhile, and must get it only once the UI fiber parks or ends.
  */
-public class IoUnmountTest {
+public abstract class KeepsTheLockTests {
     private final List<String> log = new CopyOnWriteArrayList<>();
-
-    @BeforeEach
-    public void setupVaadin() {
-        LoomTests.setupVaadin();
-    }
-
-    @AfterEach
-    public void tearDownVaadin() {
-        MockVaadin.tearDown();
-    }
 
     /**
      * A loopback connection whose far end writes nothing until {@link #answerLater()}.
@@ -73,8 +61,8 @@ public class IoUnmountTest {
         }
 
         /**
-         * Writes one byte from another thread in 200 ms: the test thread may be the carrier, blocked
-         * in the read, so it can't answer itself.
+         * Writes one byte from another thread in 200 ms: the test thread may be the one waiting for
+         * the read, so it can't answer itself.
          */
         void answerLater() {
             Thread.ofPlatform().start(() -> {
@@ -100,7 +88,7 @@ public class IoUnmountTest {
      * Lets the queued {@code request} have the lock, and takes it back once the request is done.
      */
     private static void letIn(Thread request) throws InterruptedException {
-        LoomTests.withSessionLockReleased(() ->
+        SessionLockTesting.withSessionLockReleased(() ->
                 assertTrue(request.join(Duration.ofSeconds(5)), "the request never got the lock"));
     }
 
@@ -112,7 +100,7 @@ public class IoUnmountTest {
                 wire.read();
                 log.add("after IO");
             });
-            final Thread request = LoomTests.queueARequest(() -> log.add("request"));
+            final Thread request = SessionLockTesting.queueARequest(() -> log.add("request"));
             wire.answerLater();
             MockVaadin.clientRoundtrip();
             letIn(request);
@@ -131,14 +119,15 @@ public class IoUnmountTest {
             }
             log.add("after sleep");
         });
-        final Thread request = LoomTests.queueARequest(() -> log.add("request"));
+        final Thread request = SessionLockTesting.queueARequest(() -> log.add("request"));
         MockVaadin.clientRoundtrip();
         letIn(request);
         assertEquals(List.of("before sleep", "after sleep", "request"), log);
     }
 
     /**
-     * A yield resubmits the UI fiber on its carrier, from inside the continuation still returning.
+     * Loom's trickiest wait: a yield resubmits the UI fiber's virtual thread from inside its
+     * continuation, still returning.
      */
     @Test
     public void aYieldKeepsTheSessionLock() throws Exception {
@@ -147,7 +136,7 @@ public class IoUnmountTest {
             Thread.yield();
             log.add("after yield");
         });
-        final Thread request = LoomTests.queueARequest(() -> log.add("request"));
+        final Thread request = SessionLockTesting.queueARequest(() -> log.add("request"));
         MockVaadin.clientRoundtrip();
         letIn(request);
         assertEquals(List.of("before yield", "after yield", "request"), log);
@@ -166,7 +155,7 @@ public class IoUnmountTest {
             assertEquals(List.of(), log, "parked");
 
             answer.complete("yes");
-            final Thread request = LoomTests.queueARequest(() -> log.add("request"));
+            final Thread request = SessionLockTesting.queueARequest(() -> log.add("request"));
             wire.answerLater();
             MockVaadin.clientRoundtrip();
             letIn(request);
@@ -194,7 +183,7 @@ public class IoUnmountTest {
             }));
             ui.add(save);
             _click(save);
-            final Thread secondClick = LoomTests.queueARequest(() ->
+            final Thread secondClick = SessionLockTesting.queueARequest(() ->
                     log.add("second click finds a modal: " + ui.getInternals().hasModalComponent()));
             wire.answerLater();
             MockVaadin.clientRoundtrip();

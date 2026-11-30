@@ -19,7 +19,8 @@ such a hard thing to do in a web framework.
 | `vaadin-uifiber-loom` | The virtual-thread runner, grown out of the [vaadin-loom](https://github.com/mvysny/vaadin-loom) prototype. |
 | `vaadin-uifiber-session-unlock` | Planned: parks an ordinary platform thread with the Vaadin session lock released. |
 
-Group id: `com.github.mvysny.vaadin-blocking-dialogs`. The `testapp-*` modules are the demo, not published.
+Group id: `com.github.mvysny.vaadin-blocking-dialogs`. Not published: the `testapp-*` modules, the
+demo; and `vaadin-uifiber-tck`, the tests every runner passes.
 
 ## Installation
 

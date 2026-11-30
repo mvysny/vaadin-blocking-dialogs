@@ -4,20 +4,18 @@
  * Licensed under the Apache License, Version 2.0. See the LICENSE file in the
  * project root for the full license text.
  */
-package com.github.mvysny.blockingdialogs;
+package com.github.mvysny.blockingdialogs.uifiber.tck;
 
-import com.github.mvysny.blockingdialogs.uifiber.loom.MockVirtualThreadAwareServlet;
+import com.github.mvysny.blockingdialogs.BlockingDialogs;
+import com.github.mvysny.blockingdialogs.ConfirmDialogOutcome;
+import com.github.mvysny.blockingdialogs.UIFibers;
 import com.github.mvysny.kaributesting.v10.MockVaadin;
-import com.github.mvysny.kaributesting.v10.Routes;
 import com.vaadin.flow.component.ComponentUtil;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.textfield.TextField;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -40,32 +38,13 @@ import static com.github.mvysny.kaributesting.v10.pro.ConfirmDialogKt._fireRejec
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The dialog helpers, on the loom runner as {@link UIFibersTest} explains.
+ * {@link BlockingDialogs}, driven as {@link UIFibersTests} explains.
  */
-public class BlockingDialogsTest {
-    private static Routes routes;
-
-    @BeforeAll
-    public static void discoverRoutes() {
-        routes = new Routes().autoDiscoverViews("com.github.mvysny.blockingdialogs");
-    }
-
+public abstract class BlockingDialogsTests {
     /**
      * What the UI fibers of a test did, in order.
      */
     private final List<String> log = new ArrayList<>();
-
-    @BeforeEach
-    public void setupVaadin() {
-        final MockVirtualThreadAwareServlet servlet = new MockVirtualThreadAwareServlet(routes);
-        // the servlet's factory, not MockedUI::new: the UI keeps it, and a dialog is serialized with its UI
-        MockVaadin.setup(servlet.getUiFactory(), servlet);
-    }
-
-    @AfterEach
-    public void tearDownVaadin() {
-        MockVaadin.tearDown();
-    }
 
     @Nested
     public class ConfirmDialogHelper {

@@ -4,12 +4,14 @@
  * Licensed under the Apache License, Version 2.0. See the LICENSE file in the
  * project root for the full license text.
  */
-package com.github.mvysny.blockingdialogs;
+package com.github.mvysny.blockingdialogs.uifiber.tck;
 
-import com.github.mvysny.blockingdialogs.uifiber.loom.MockVirtualThreadAwareServlet;
+import com.github.mvysny.blockingdialogs.BlockingDialogs;
+import com.github.mvysny.blockingdialogs.ConfirmDialogOutcome;
+import com.github.mvysny.blockingdialogs.UIFibers;
+import com.github.mvysny.blockingdialogs.WaitDiedException;
 import com.github.mvysny.kaributesting.v10.MockBrowser;
 import com.github.mvysny.kaributesting.v10.MockVaadin;
-import com.github.mvysny.kaributesting.v10.Routes;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.html.Div;
@@ -17,8 +19,6 @@ import com.vaadin.flow.server.ErrorEvent;
 import com.vaadin.flow.server.ErrorHandler;
 import com.vaadin.flow.server.VaadinRequest;
 import com.vaadin.flow.server.VaadinSession;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -37,18 +37,11 @@ import static com.github.mvysny.kaributesting.v10.pro.ConfirmDialogKt._fireRejec
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The runner-neutral half, on the real loom runner under Karibu: the test thread holds the session
- * lock and each roundtrip drains the access queue, mounting whichever UI fibers have woken; a UI fiber
- * really parks, and the test thread is free meanwhile.
+ * {@link UIFibers}, driven as an app does: the test thread holds the session lock and each
+ * roundtrip drains the access queue, running whichever UI fibers have woken; a UI fiber really
+ * parks, and the test thread is free meanwhile.
  */
-public class UIFibersTest {
-    private static Routes routes;
-
-    @BeforeAll
-    public static void discoverRoutes() {
-        routes = new Routes().autoDiscoverViews("com.github.mvysny.blockingdialogs");
-    }
-
+public abstract class UIFibersTests {
     /**
      * What the UI fibers of a test did, in order.
      */
@@ -65,18 +58,11 @@ public class UIFibersTest {
     private final AtomicReference<UI> uiInHandler = new AtomicReference<>();
 
     @BeforeEach
-    public void setupVaadin() {
-        final MockVirtualThreadAwareServlet servlet = new MockVirtualThreadAwareServlet(routes);
-        MockVaadin.setup(servlet.getUiFactory(), servlet);
+    public void recordErrors() {
         VaadinSession.getCurrent().setErrorHandler(event -> {
             errors.add(event.getThrowable());
             uiInHandler.set(UI.getCurrent());
         });
-    }
-
-    @AfterEach
-    public void tearDownVaadin() {
-        MockVaadin.tearDown();
     }
 
     @Nested
@@ -273,7 +259,7 @@ public class UIFibersTest {
 
         /**
          * Logs the handler's failure; a UI fiber blocked on the contended {@code System.err} keeps the
-         * lock (see {@code D_loom_holds_the_lock}), so one roundtrip sees it through.
+         * lock, as only a park releases it, so one roundtrip sees it through.
          */
         @Test
         public void aThrowingErrorHandlerDoesNotEscape() {
@@ -348,12 +334,19 @@ public class UIFibersTest {
         @Test
         public void fromABackgroundThreadRethrowsADeadWaitAsIs() throws Exception {
             final UI ui = UI.getCurrent();
-            final WaitDiedException dead = new WaitDiedException("the dialog detached", null);
+            final Div anchor = new Div();
+            _get(TestViews.StartView.class).add(anchor);
+            final AtomicReference<WaitDiedException> dead = new AtomicReference<>();
             final AtomicReference<Throwable> thrown = new AtomicReference<>();
             final Thread job = new Thread(() -> {
                 try {
                     UIFibers.accessSynchronously(ui, () -> {
-                        throw dead;
+                        try {
+                            return UIFibers.parkAndAwait(anchor, new CompletableFuture<>());
+                        } catch (WaitDiedException e) {
+                            dead.set(e);
+                            throw e;
+                        }
                     });
                 } catch (Throwable t) {
                     thrown.set(t);
@@ -361,9 +354,13 @@ public class UIFibersTest {
             });
             job.start();
             awaitPendingAccess();
-            MockVaadin.clientRoundtrip(true);
+            MockVaadin.clientRoundtrip();
+            anchor.removeFromParent();  // the wait dies
+            MockVaadin.clientRoundtrip();
+            MockVaadin.clientRoundtrip();
             job.join(5000);
-            assertSame(dead, thrown.get());
+            assertNotNull(dead.get());
+            assertSame(dead.get(), thrown.get());
         }
     }
 

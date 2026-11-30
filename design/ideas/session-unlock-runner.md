@@ -227,10 +227,11 @@ the UI, but never both" is `Q_modal_gap` from the other end.
 
 ## Testing
 
-The shared suite `vaadin-uifiber-tck` (designed 2026-11-30, see its module once it lands) is what
-this runner must pass: the SPI contract, the API's tests, the demo's `DemoTest`. On top, its own
-tests: the handoff with a request queued on the lock, an interrupted park, the service-destroy
-cleanup, a virtual lender.
+What this runner must pass: a `UIFiberRunnerTck` subclass (`vaadin-uifiber-tck`) runs the SPI
+contract and the API's tests, a testapp's `DemoTest` subclass the demo's. Until `Q_handoff_gap` is
+decided, the TCK's queued-request tests - `KeepsTheLockTests`, `VirtualDrainerTests` - fail here;
+`canParkInsideMonitors()` stays at its default `true`. On top, its own tests: an interrupted park,
+the service-destroy cleanup, a virtual lender.
 
 ## Re-measuring
 

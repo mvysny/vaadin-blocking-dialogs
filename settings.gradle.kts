@@ -8,6 +8,7 @@ include(
     "vaadin-blocking-dialogs",
     "vaadin-uifiber-spi",
     "vaadin-uifiber-loom",
+    "vaadin-uifiber-tck",
     "testapp-common",
     "testapp-loom",
 )

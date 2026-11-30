@@ -27,7 +27,8 @@ dependencies {
     testFixturesApi(libs.karibu.testing)
     testFixturesCompileOnly(libs.vaadin.core)
 
-    // its tests drive the runner through the API, as an app does
+    // the TCK every runner passes, LoomTckTest; and its own tests, through the API as an app does
+    testImplementation(project(":vaadin-uifiber-tck"))
     testImplementation(project(":vaadin-blocking-dialogs"))
     testImplementation(libs.vaadin.core)
     testImplementation(libs.junit)

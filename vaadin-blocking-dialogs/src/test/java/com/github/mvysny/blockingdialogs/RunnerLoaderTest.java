@@ -6,7 +6,6 @@
  */
 package com.github.mvysny.blockingdialogs;
 
-import com.github.mvysny.blockingdialogs.uifiber.loom.LoomUIFiberRunner;
 import com.github.mvysny.blockingdialogs.uifiber.spi.Completable;
 import com.github.mvysny.blockingdialogs.uifiber.spi.UIFiberRunnerSpi;
 import com.vaadin.flow.server.VaadinSession;
@@ -30,9 +29,9 @@ public class RunnerLoaderTest {
     Path dir;
 
     @Test
-    public void getFindsTheLoomRunner() {
+    public void getFindsTheRegisteredRunner() {
         final UIFiberRunnerSpi runner = RunnerLoader.get();
-        assertInstanceOf(LoomUIFiberRunner.class, runner);
+        assertInstanceOf(RegisteredRunner.class, runner);
         assertSame(runner, RunnerLoader.get());
     }
 
@@ -52,7 +51,7 @@ public class RunnerLoaderTest {
     @Test
     public void moreThanOne() throws IOException {
         final RunnerLoader.Result result = RunnerLoader.load(withProviders(
-                LoomUIFiberRunner.class.getName(), OtherRunner.class.getName()));
+                RegisteredRunner.class.getName(), OtherRunner.class.getName()));
         final IllegalStateException e = assertThrows(IllegalStateException.class, result::getOrThrow);
         assertTrue(e.getMessage().contains(OtherRunner.class.getName()), e.getMessage());
     }
@@ -101,6 +100,13 @@ public class RunnerLoaderTest {
         public <R> Completable<R> newCompletable(VaadinSession session) {
             throw new UnsupportedOperationException();
         }
+    }
+
+    /**
+     * The runner on this module's test classpath, as a runner's jar registers itself, in
+     * {@code META-INF/services}.
+     */
+    public static final class RegisteredRunner extends OtherRunner {
     }
 
     /**

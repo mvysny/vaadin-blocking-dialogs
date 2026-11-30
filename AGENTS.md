@@ -34,13 +34,14 @@ Every fact lives in exactly one of these; the others link to it.
 - **Loom: every `VaadinService` routes `getSessionLock()` through `VirtualThreadAwareLock.wrap()`** — `testapp-loom`'s servlet extends `LoomVaadinServlet`, Karibu tests use `MockVirtualThreadAwareServlet`. Without it each session's first request fails at init (`SessionLockCheck`), since a UI virtual thread taking the lock would deadlock its session; see `R_vt_lock_identity`.
 - **Loom: CI's JDK 21 job passes `-Dblockingdialogs.uifiber.loom.allowPinningJdk=true`**, which the root build forwards to every test JVM; without it the runner refuses to start there (`D_loom_jdk_gate`).
 - **Loom: every JVM running it has `--add-opens java.base/java.lang=ALL-UNNAMED`** — tests, `:testapp-loom:run`, the distribution. The scheduler reflection fails without it; see `R_vt_scheduler`.
-- **Loom: a test that parks inside `synchronized` stays `@EnabledForJreRange(minVersion = 24)` while CI runs JDK 21.** On 21-23 it does not fail, it hangs the test JVM; see `R_vt_pinning`.
+- **Loom: a test that parks inside `synchronized` runs on JDK 24+ only while CI runs JDK 21** - `@EnabledForJreRange(minVersion = 24)` in loom's own tests, `canParkInsideMonitors()` in the TCK's. On 21-23 it does not fail, it hangs the test JVM; see `R_vt_pinning`.
 
 ## Module map
 
 - `vaadin-blocking-dialogs` — the runner-neutral API app code is written against, built on the SPI; published.
 - `vaadin-uifiber-spi` — `UIFiberRunnerSpi`, what a runner implements and no app calls; published. See `D_spi_split`.
-- `vaadin-uifiber-loom` — the virtual-thread runner, on the SPI alone, ported from `../vaadin-loom`; published. Its test fixtures (`MockVirtualThreadAwareServlet`) are not; the API's tests run on it.
+- `vaadin-uifiber-loom` — the virtual-thread runner, on the SPI alone, ported from `../vaadin-loom`; published. Its test fixtures (`MockVirtualThreadAwareServlet`) are not.
+- `vaadin-uifiber-tck` — the tests every runner passes, the SPI's contract and the API's promises: `UIFiberRunnerTck`, which each runner's tests extend once (`LoomTckTest`); never published. See `D_demo_per_runner`.
 - `testapp-common` — the demo's routes and components on the API alone, and in its test fixtures `DemoTest`, every demo test; never published. See `D_demo_per_runner`.
 - `testapp-loom` — the demo as a Vaadin Boot app on the loom runner: `Main`, its servlet, and `LoomDemoTest extends DemoTest`; one app per runner since a classpath holds one (`D_spi_exactly_one`); never published.
 

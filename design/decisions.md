@@ -53,8 +53,8 @@ A setter, or a runner the app builds, is global mutable state that apps take up 
 API — and then "which runner runs this UI fiber?" has more than one answer, and every call must route
 by runner. With exactly one on the classpath the runner is a dependency choice (**One API, any
 runner**), `UIFibers` is statics over it, and none or two is an error on every call. A runner that
-needs configuration reads it itself, as SPI providers do. The API's own tests run on loom, a test
-dependency. Why not a scripted test runner that plays the user's click inside the park: it never
+needs configuration reads it itself, as SPI providers do. The API's tests run in the TCK, once per
+runner (`D_demo_per_runner`). Why not a scripted test runner that plays the user's click inside the park: it never
 exercises the real runner, parks included; its one gift, no race between a click and an assertion,
 only the background-thread runner needs. The cost: one classpath runs one runner, so demoing both
 takes one app per runner.
@@ -232,15 +232,17 @@ session lock is spared: `VirtualThreadAwareLock` makes the UI fiber its carrier'
 WARN watchdog (`LOCK_HOLD_WARN_SECONDS`) rather than thread dumps: the JVM sees no Java-level
 cycle, and the stuck line sits on a virtual thread `jstack` omits.
 
-## D_demo_per_runner — Why is the demo one shared module plus a thin app per runner, its tests an abstract class each app extends, rather than one app, or a copy per runner?
+## D_demo_per_runner — Why are the demo and every runner-neutral test one shared source, run by an abstract class each runner extends, rather than a copy per runner?
 
-A classpath holds one runner (`D_spi_exactly_one`), so each runner needs its own app; a copy of
-the demo per app would drift, and the demo is the system test of every runner. So the routes live
-in `testapp-common`, on the API alone (**One API, any runner** made visible), and each app is
-`Main`, its servlet and its runner jar. The tests live in `testapp-common`'s test fixtures, as the
-abstract `DemoTest` whose one abstract method returns the runner's Karibu servlet; each app has
-one subclass. Gradle runs only a module's own test classes, and JUnit resolves the inherited
-`@Nested` scenario classes from that subclass, so every app runs every test. Why not a JUnit
-`@Suite` per app plus a `ServiceLoader` for the servlet: a new dependency, and a missing
-`META-INF/services` entry fails at run time, where a missing `createServlet` fails to compile.
-Why not one subclass per scenario per app: an app could forget one.
+A classpath holds one runner (`D_spi_exactly_one`), so each runner needs its own app and its own
+test run; a copy per runner would drift, and a second runner would pass a weaker copy unnoticed.
+So the routes live in `testapp-common`, on the API alone (**One API, any runner** made visible),
+and each app is `Main`, its servlet and its runner jar. The tests are abstract classes each runner
+extends once: the demo's `DemoTest`, in `testapp-common`'s test fixtures, per app; the SPI's
+contract and the API's tests, `vaadin-uifiber-tck`'s `UIFiberRunnerTck`, per runner module,
+beside its own tests. Their abstract methods return the runner's Karibu servlet; Gradle runs only a
+module's own test classes, and JUnit resolves the inherited `@Nested` scenario classes from that
+subclass, so every runner runs every test. Why not a JUnit `@Suite` per app plus a `ServiceLoader`
+for the servlet: a new dependency, and a missing `META-INF/services` entry fails at run time, where
+a missing `createServlet` fails to compile. Why not one subclass per scenario: a runner could
+forget one. The cost: the API module tests `RunnerLoader` alone; its other tests run in a runner's.
