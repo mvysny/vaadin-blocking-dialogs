@@ -58,12 +58,20 @@ final class LoomTests {
                 session.unlock();
             }
         });
+        awaitState(request, Thread.State.WAITING, "the request queued on the session lock");
+        return request;
+    }
+
+    /**
+     * Waits up to 5 seconds for {@code thread} to reach {@code state}, failing with {@code message}
+     * otherwise.
+     */
+    static void awaitState(Thread thread, Thread.State state, String message) {
         final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (request.getState() != Thread.State.WAITING && System.nanoTime() < deadline) {
+        while (thread.getState() != state && System.nanoTime() < deadline) {
             Thread.onSpinWait();
         }
-        assertEquals(Thread.State.WAITING, request.getState(), "the request queued on the session lock");
-        return request;
+        assertEquals(state, thread.getState(), message);
     }
 
     /**

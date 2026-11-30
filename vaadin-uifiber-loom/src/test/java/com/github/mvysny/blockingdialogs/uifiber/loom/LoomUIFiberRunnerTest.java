@@ -27,6 +27,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -200,6 +201,55 @@ public class LoomUIFiberRunnerTest {
             assertTrue(((Thread) seen.get(0)).isVirtual());
             assertSame(seen.get(0), seen.get(2));
             assertEquals(List.of(true, true), List.of(seen.get(1), seen.get(3)));
+        }
+
+        @Test
+        public void aParkKeepsTheLocksTheUIFiberHolds() {
+            final ReentrantLock lock = new ReentrantLock();
+            final AtomicReference<Completable<String>> answer = new AtomicReference<>();
+            runUntilFirstPark(() -> {
+                lock.lock();
+                try {
+                    answer.set(runner.newCompletable(session));
+                    answer.get().park();
+                    log.add("resumed holding the lock: " + lock.isHeldByCurrentThread());
+                } finally {
+                    lock.unlock();
+                }
+            });
+            assertFalse(lock.tryLock(), "the parked UI fiber holds the lock");
+            answer.get().complete("x");
+            MockVaadin.clientRoundtrip();
+            assertEquals(List.of("resumed holding the lock: true"), log);
+            assertFalse(lock.isLocked());
+        }
+
+        /**
+         * A contender stays blocked until the woken UI fiber leaves {@code synchronized}. On JDK
+         * 21-23 the park pins the test thread instead; see {@code R_vt_pinning}.
+         */
+        @Test
+        @EnabledForJreRange(minVersion = 24, disabledReason = "Parking inside synchronized pins the carrier before JEP 491 (JDK 24)")
+        public void aParkKeepsTheMonitorsTheUIFiberHolds() throws InterruptedException {
+            final Object monitor = new Object();
+            final AtomicReference<Completable<String>> answer = new AtomicReference<>();
+            runUntilFirstPark(() -> {
+                synchronized (monitor) {
+                    answer.set(runner.newCompletable(session));
+                    answer.get().park();
+                    log.add("resumed");
+                }
+            });
+            final Thread contender = Thread.ofPlatform().start(() -> {
+                synchronized (monitor) {
+                    log.add("contender");
+                }
+            });
+            LoomTests.awaitState(contender, Thread.State.BLOCKED, "the parked UI fiber holds the monitor");
+            answer.get().complete("x");
+            MockVaadin.clientRoundtrip();
+            contender.join(TimeUnit.SECONDS.toMillis(5));
+            assertEquals(List.of("resumed", "contender"), log);
         }
 
         @Test
