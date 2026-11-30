@@ -16,7 +16,8 @@ pluggable runner: virtual threads, or a platform thread parked with the session 
 
 | File | Owns | Loaded |
 |---|---|---|
-| `README.md` | the pitch, the modules, the requirements an app must meet, how to run the demo | — |
+| `README.md` | the pitch, the modules, the requirements an app must meet, how it behaves, how to run the demo | — |
+| `APPROACHES.md` | every way to block a Vaadin listener on a dialog, for app developers: what happens, how we know, which runner implements it | — |
 | `CONTRIBUTING.md` | the release steps | — |
 | `AGENTS.md` (this) | promises, invariants, the module map, conventions, commands | every turn |
 | `design/decisions.md` | why this and not that — `D_` entries, FAQ-shaped | lazy |

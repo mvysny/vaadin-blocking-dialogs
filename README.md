@@ -8,7 +8,8 @@ pluggable runner: virtual threads, or a platform thread parked with the session 
 > **Pre-1.0.** The API is not settled yet and may break between releases.
 
 Read [Vaadin and Blocking Dialogs](https://mvysny.github.io/vaadin-blocking-dialogs/) on why this is
-such a hard thing to do in a web framework.
+such a hard thing to do in a web framework, and [APPROACHES.md](APPROACHES.md) for every way of
+doing it we know of: which work, which don't, and which this library implements.
 
 ## Modules
 
@@ -17,7 +18,7 @@ such a hard thing to do in a web framework.
 | `vaadin-blocking-dialogs` | The runner-neutral API your code is written against. |
 | `vaadin-uifiber-spi` | The SPI a runner implements; your code never calls it. |
 | `vaadin-uifiber-loom` | The virtual-thread runner, grown out of the [vaadin-loom](https://github.com/mvysny/vaadin-loom) prototype. |
-| `vaadin-uifiber-session-unlock` | Planned: parks an ordinary platform thread with the Vaadin session lock released. |
+| `vaadin-uifiber-session-unlock` | Planned: parks an ordinary platform thread with the Vaadin session lock released - approach 8 in [APPROACHES.md](APPROACHES.md). |
 
 Group id: `com.github.mvysny.vaadin-blocking-dialogs`. Not published: the `testapp-*` modules, the
 demo; and `vaadin-uifiber-tck`, the tests every runner passes.
@@ -113,6 +114,26 @@ user something halfway through. When the listener's own code after the call must
 did, `UIFibers.runUntilPark(body)` returns once the UI fiber has opened its first dialog, or
 ended.
 
+## How it behaves
+
+The same under every runner:
+
+- **A double click runs the action once.** The session handles no other request until the UI fiber
+  has opened its first dialog, so a second click finds the dialog already open, and Vaadin ignores
+  it as it ignores any click outside a modal dialog. A UI fiber that ends without opening one
+  protects nothing, as any listener.
+- **The answer is handled first.** The code after `showAndAwait` runs right after the answering
+  click's listener, before the session handles any other request - as Swing runs a modal dialog's
+  caller.
+- **Only a wait lets go of the session lock** - a dialog's, or `parkAndAwait`'s. In between, a UI
+  fiber holds the lock as a listener does, through a JDBC query, a `sleep` or a `Future.get()`, so
+  no other request of the session interleaves with it. Waiting for the user any other way freezes
+  the session.
+- **One thread, one stack.** The code after a dialog runs on the same thread, its thread-locals
+  intact - `UI.getCurrent()` included - and `try` / `finally` work as in Swing.
+- **Errors go to the session's `ErrorHandler`.** A UI fiber started from a listener sends what it
+  throws there, as the listener would.
+
 ## Limits
 
 - **A waiting UI fiber does not survive session serialization.** A parked thread can't be serialized,
@@ -132,8 +153,9 @@ of what to check by hand.
 
 ## Credits
 
-The session-unlock runner is [Matthias Perktold's](https://github.com/mperktold/blocking-dialogs/)
-idea; the loom runner follows the [vaadin.com blog post](https://vaadin.com/blog/tackling-blocking-dialogs-in-web-applications-with-vaadin).
+The session-unlock runner grows out of [Matthias Perktold's demo](https://github.com/mperktold/blocking-dialogs/),
+approaches 2 to 5 in [APPROACHES.md](APPROACHES.md); the loom runner follows the
+[vaadin.com blog post](https://vaadin.com/blog/tackling-blocking-dialogs-in-web-applications-with-vaadin).
 
 ## License
 
