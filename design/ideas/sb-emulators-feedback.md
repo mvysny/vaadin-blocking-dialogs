@@ -63,8 +63,8 @@ pressure; **not needed** = SB-Emulators has no use for it; graduate or keep on i
 
 ## Not needed
 
-- **`ui-fiber-condition.md`.** `Q_condition_use_case`: no. SB-Emulators' `EventQueue.createSecondaryLoop`
-  is a WARN stub, and nested modals each park on their own wait, as that idea says.
+- **A `Condition` a UI fiber awaits.** SB-Emulators' `EventQueue.createSecondaryLoop` is a WARN
+  stub, and nested modals each park on their own `Completable`; dropped, `D_runner_owns_park`.
 - **`testapp.md`.** SB-Emulators' Sampler is its testbed.
 - **A published Karibu fixture (`MockVirtualThreadAwareServlet`).** SB-Emulators keeps its own copy,
   and `D_loom_servlet` explains why none is published.

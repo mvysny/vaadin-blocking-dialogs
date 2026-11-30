@@ -172,8 +172,10 @@ every hold without a drain or a push (`R_unlock_pushes`) — hold counting for f
 async callbacks run on arbitrary threads, and `cancel()` / `obtrudeValue()` are wake-ups the runner
 never sees. Why not one designated releasing `Completable` per fiber: a fiber parks many times — a
 confirm, then a second dialog — and a second park holding the lock would shut out its own
-answering click. The cost: a bare park waiting for the user freezes the session, loudly and under
-every runner alike (**One API, any runner**).
+answering click. Why no `Condition` of the session lock for fibers: its `await()` would be a
+second releasing park, with no drain and no push; one, if ever needed, is built on a `Completable`.
+The cost: a bare park waiting for the user freezes the session, loudly and under every runner alike
+(**One API, any runner**).
 
 ## D_wake_is_access_task — Why does a woken UI fiber settle in the session's drain, rather than before the waking call returns?
 
