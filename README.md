@@ -53,8 +53,10 @@ Your app brings its own Vaadin; the library doesn't pull one in.
 
 ## Requirements
 
-Every runner needs `@Push` on your `AppShellConfigurator`: the dialog travels to the browser while
-your code is blocked, and only push can carry it there.
+Every runner needs `@Push` on your `AppShellConfigurator`; the library assumes it. Without push,
+what your code changes while it waits reaches the browser only with the user's next request: a
+dialog opened straight from a click may still show, but one opened after a background job doesn't
+until the user clicks something.
 
 The loom runner additionally needs:
 

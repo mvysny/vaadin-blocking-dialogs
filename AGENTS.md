@@ -30,7 +30,7 @@ Every fact lives in exactly one of these; the others link to it.
 ## Invariants
 
 - **Vaadin is `compileOnly` in the published modules.** A bundled Vaadin clashes with the app's own version.
-- **Every app and test serving a blocking dialog has `@Push`.** Without it the dialog never reaches the browser while the code is blocked; see `R_unlock_pushes`.
+- **Every app and test serving a blocking dialog has `@Push`; the library assumes it.** Without it a change reaches the browser only in a response, so some flows work by accident - a dialog opened straight from a click arrives in that click's - and others stall: one opened after a background job wakes a UI fiber waits for the user's next request; see `R_unlock_pushes`.
 - **Loom: HTTP requests are served by platform threads**, until virtual ones are checked in a real container: a continuation can't mount on a virtual one (`R_vt_scheduler`), so a platform thread carries each segment while the request thread waits.
 - **Loom: every `VaadinService` routes `getSessionLock()` through `VirtualThreadAwareLock.wrap()`** — `testapp-loom`'s servlet extends `LoomVaadinServlet`, Karibu tests use `MockVirtualThreadAwareServlet`. Without it each session's first request fails at init (`SessionLockCheck`), since a UI virtual thread taking the lock would deadlock its session; see `R_vt_lock_identity`.
 - **Loom: CI's JDK 21 job passes `-Dblockingdialogs.uifiber.loom.allowPinningJdk=true`**, which the root build forwards to every test JVM; without it the runner refuses to start there (`D_loom_jdk_gate`).

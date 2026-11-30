@@ -57,6 +57,8 @@ val installBrowser = tasks.register<JavaExec>("installBrowser") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass = "com.microsoft.playwright.CLI"
     args("install", "chromium")
+    // or the CLI's start-up installs Firefox and WebKit too, before it reads `install chromium`
+    environment("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")
 }
 tasks.register<Test>("browserTest") {
     description = "Runs the demo's tests in a real browser."
