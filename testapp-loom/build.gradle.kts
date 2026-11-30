@@ -51,14 +51,12 @@ application {
 tasks.test {
     useJUnitPlatform { excludeTags("browser") }
 }
-// DramaFinder never downloads a browser; Playwright's CLI does, once, into ~/.cache/ms-playwright
+// Chromium alone, into ~/.cache/ms-playwright
 val installBrowser = tasks.register<JavaExec>("installBrowser") {
     description = "Installs the Chromium the browser tests drive."
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass = "com.microsoft.playwright.CLI"
     args("install", "chromium")
-    // or the CLI's start-up installs Firefox and WebKit too, before it reads `install chromium`
-    environment("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")
 }
 tasks.register<Test>("browserTest") {
     description = "Runs the demo's tests in a real browser."
@@ -67,4 +65,6 @@ tasks.register<Test>("browserTest") {
     classpath = sourceSets.test.get().runtimeClasspath
     useJUnitPlatform { includeTags("browser") }
     dependsOn(installBrowser)
+    // or DramaFinder's Playwright.create() installs Firefox and WebKit too
+    environment("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")
 }
