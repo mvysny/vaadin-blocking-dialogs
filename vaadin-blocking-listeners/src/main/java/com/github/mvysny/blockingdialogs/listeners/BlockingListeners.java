@@ -1,0 +1,106 @@
+/*
+ * Copyright 2026 Martin Vysny
+ *
+ * Licensed under the Apache License, Version 2.0. See the LICENSE file in the
+ * project root for the full license text.
+ */
+package com.github.mvysny.blockingdialogs.listeners;
+
+import com.github.mvysny.blockingdialogs.UIFibers;
+import com.vaadin.flow.component.UI;
+import com.vaadin.flow.server.ServiceInitEvent;
+import com.vaadin.flow.server.VaadinServiceInitListener;
+import com.vaadin.flow.server.communication.ServerRpcHandler;
+import com.vaadin.flow.server.communication.UidlRequestHandler;
+import com.vaadin.flow.server.communication.rpc.RpcInvocationHandler;
+import com.vaadin.flow.shared.JsonConstants;
+import com.vaadin.flow.shared.ui.Transport;
+import tools.jackson.databind.JsonNode;
+
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+/**
+ * Runs every listener in a UI fiber, so that it may block on a dialog as written:
+ * <pre>{@code
+ * delete.addClickListener(e -> {
+ *     if (Dialogs.confirm("Delete notes.txt?")) {   // no UIFibers.runLater around it
+ *         store.delete("notes.txt");
+ *     }
+ * });
+ * }</pre>
+ * The jar on the classpath is the switch: Vaadin finds this class through {@code META-INF/services},
+ * on Spring too. Each invocation the client sends runs inside {@link UIFibers#runUntilPark}, so a
+ * listener that never parks still ends before the response is written, and one that parks gets its
+ * dialog into that response.
+ * <p>
+ * Refuses {@code @Push(transport = WEBSOCKET)}, whose client sends the invocations past this once its
+ * socket is up: the UI's first request fails. Every other transport sends them through here.
+ * <p>
+ * A listener's exception goes to the session's {@code ErrorHandler}, as any UI fiber's, but Vaadin's
+ * {@code RpcInvocationFailedEvent} doesn't fire for it.
+ *
+ * <h2>Implementation detail</h2>
+ * Adds a {@link UidlRequestHandler} ahead of Vaadin's own, whose {@link ServerRpcHandler} wraps every
+ * {@link RpcInvocationHandler}. A property sync ({@code mSync}) is handled in two steps, every value
+ * of the request applied before any change event fires, so only its change event is wrapped.
+ */
+public final class BlockingListeners implements VaadinServiceInitListener {
+    @Override
+    public void serviceInit(ServiceInitEvent event) {
+        event.addRequestHandler(new UIFiberUidlRequestHandler());
+        event.getSource().addUIInitListener(e -> refuseWebsocket(e.getUI()));
+    }
+
+    /**
+     * @throws Error rather than an exception, which Vaadin would only log.
+     */
+    private static void refuseWebsocket(UI ui) {
+        if (ui.getPushConfiguration().getTransport() == Transport.WEBSOCKET) {
+            throw new Error("vaadin-blocking-listeners can't run listeners in UI fibers with"
+                    + " @Push(transport = WEBSOCKET), whose client sends them past it once the socket is up;"
+                    + " use WEBSOCKET_XHR, @Push's default");
+        }
+    }
+
+    private static final class UIFiberUidlRequestHandler extends UidlRequestHandler {
+        @Override
+        protected ServerRpcHandler createRpcHandler() {
+            return new UIFiberRpcHandler();
+        }
+    }
+
+    private static final class UIFiberRpcHandler extends ServerRpcHandler {
+        private final Map<String, RpcInvocationHandler> handlers = super.getInvocationHandlers().entrySet().stream()
+                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, e -> new UIFiberInvocationHandler(e.getValue())));
+
+        @Override
+        protected Map<String, RpcInvocationHandler> getInvocationHandlers() {
+            return handlers;
+        }
+    }
+
+    private static final class UIFiberInvocationHandler implements RpcInvocationHandler {
+        private final RpcInvocationHandler delegate;
+
+        UIFiberInvocationHandler(RpcInvocationHandler delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public String getRpcType() {
+            return delegate.getRpcType();
+        }
+
+        @Override
+        public Optional<Runnable> handle(UI ui, JsonNode invocationJson) {
+            if (JsonConstants.RPC_TYPE_MAP_SYNC.equals(getRpcType())) {
+                return delegate.handle(ui, invocationJson).map(changeEvent -> () -> UIFibers.runUntilPark(changeEvent));
+            }
+            // only a property sync returns something to run later
+            UIFibers.runUntilPark(() -> delegate.handle(ui, invocationJson));
+            return Optional.empty();
+        }
+    }
+}

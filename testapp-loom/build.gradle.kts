@@ -19,6 +19,8 @@ dependencies {
     // the demo itself; this module adds only the runner, its servlet and the launcher
     implementation(project(":testapp-common"))
     implementation(project(":vaadin-uifiber-loom"))
+    // every listener a UI fiber: the jar on the classpath is the switch
+    implementation(project(":vaadin-blocking-listeners"))
 
     // Vaadin
     implementation(libs.vaadin.core)

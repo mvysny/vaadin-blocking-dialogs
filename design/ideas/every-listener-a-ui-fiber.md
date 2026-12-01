@@ -26,7 +26,20 @@ No wiring: a `VaadinServiceInitListener` in `META-INF/services` adds it through
 `getSessionLock` alone, and Spring's (`R_service_init_listeners`). It changes the thread
 of every listener in the app, so it is opt-in: a jar of its own, on the API alone, whose
 `META-INF/services` entry is the switch - a dependency choice, as the runner is
-(`D_spi_exactly_one`). Its name: `Q_jar_name`.
+(`D_spi_exactly_one`). Named `vaadin-blocking-listeners`, for what the app gains; not
+`vaadin-uifiber-listeners`, since the `uifiber` modules are the runner side.
+
+## The prototype
+
+`vaadin-blocking-listeners` (`BlockingListeners`), on in `testapp-loom`.
+
+- **Step A, 2026-12-01: the demo unchanged**, its listeners still calling `runLater`, now from
+  inside a UI fiber. All 13 browser tests and the Karibu suite pass; the listeners run on
+  `blocking-dialogs-ui-fiber-N` threads, the inert-dropped double click too.
+- **Step B: the `runLater` wraps gone** from the demo's listeners, the Karibu tests clicking inside
+  `runUntilPark` (`Q_karibu`).
+- **Step C: a `BeforeLeaveObserver` that asks**, and a browser test clicking away from it
+  (`Q_navigation`).
 
 **`runUntilPark`, not `runLater`.** `runLater` would run every listener after the response's UIDL
 is built: every change pushed, an app without `@Push` broken even where nothing parks,
@@ -89,8 +102,6 @@ with an app's own UI subclass. Leaning: keep it explicit.
 
 ## Open questions
 
-- **`Q_jar_name`** - not `vaadin-blocking-dialogs-automatic`. `vaadin-blocking-listeners`, what the
-  app gains? `vaadin-uifiber-listeners` joins the `uifiber` family, which is the runner side.
 - **`Q_navigation`** - wrap navigation (`navigation` RPCs and the UI's `ui-navigate` event) or leave
   it out? Needs a browser probe of a parked `BeforeLeaveObserver`: does the client router cope with
   a late answer through a push?

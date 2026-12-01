@@ -6,6 +6,7 @@
  */
 include(
     "vaadin-blocking-dialogs",
+    "vaadin-blocking-listeners",
     "vaadin-uifiber-spi",
     "vaadin-uifiber-loom",
     "vaadin-uifiber-tck",
