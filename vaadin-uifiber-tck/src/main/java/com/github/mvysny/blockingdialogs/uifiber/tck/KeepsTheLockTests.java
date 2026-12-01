@@ -13,6 +13,7 @@ import com.github.mvysny.kaributesting.v10.MockVaadin;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
+import com.vaadin.flow.server.VaadinSession;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -186,7 +187,11 @@ public abstract class KeepsTheLockTests {
             final Thread secondClick = SessionLockTesting.queueARequest(() ->
                     log.add("second click finds a modal: " + ui.getInternals().hasModalComponent()));
             wire.answerLater();
-            MockVaadin.clientRoundtrip();
+            // Not clientRoundtrip(): its unlock() can let the second click in before the dialog's
+            // beforeClientResponse makes it modal. @Push runs that before the lock goes; so does this.
+            final VaadinSession session = ui.getSession();
+            session.getService().runPendingAccessTasks(session);
+            ui.getInternals().getStateTree().runExecutionsBeforeClientResponse();
             letIn(secondClick);
         }
         assertEquals(List.of("second click finds a modal: true"), log);
