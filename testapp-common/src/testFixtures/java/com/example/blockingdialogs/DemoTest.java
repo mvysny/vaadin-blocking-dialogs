@@ -6,6 +6,9 @@
  */
 package com.example.blockingdialogs;
 
+import com.github.mvysny.blockingdialogs.UIFibers;
+import com.github.mvysny.kaributesting.v10.ClientInvocationInterceptor;
+import com.github.mvysny.kaributesting.v10.KaribuConfig;
 import com.github.mvysny.kaributesting.v10.MockVaadin;
 import com.github.mvysny.kaributesting.v10.Routes;
 import com.github.mvysny.kaributesting.v10.mock.MockVaadinServlet;
@@ -51,6 +54,9 @@ public abstract class DemoTest {
 
     @BeforeEach
     public void setupVaadin() {
+        // each simulated user action a UI fiber, as vaadin-blocking-listeners runs each RPC invocation;
+        // set before setup(), whose first navigation is one too
+        KaribuConfig.setClientInvocationInterceptor((invocation, proceed) -> UIFibers.runUntilPark(proceed));
         final MockVaadinServlet servlet = createServlet(routes);
         MockVaadin.setup(servlet.getUiFactory(), servlet);
         DemoTesting.recordErrors();
@@ -62,6 +68,7 @@ public abstract class DemoTest {
             DemoTesting.expectNoErrors();
         } finally {
             MockVaadin.tearDown();
+            KaribuConfig.setClientInvocationInterceptor(ClientInvocationInterceptor.DIRECT);
         }
     }
 

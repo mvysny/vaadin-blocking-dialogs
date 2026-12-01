@@ -18,11 +18,9 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static com.example.blockingdialogs.DemoTesting.awaitUntil;
-import static com.example.blockingdialogs.DemoTesting.click;
 import static com.example.blockingdialogs.DemoTesting.clickButton;
 import static com.example.blockingdialogs.DemoTesting.confirmDialog;
 import static com.example.blockingdialogs.DemoTesting.expectFiberLog;
-import static com.example.blockingdialogs.DemoTesting.setValue;
 import static com.example.blockingdialogs.DemoTesting.takeErrors;
 import static com.github.mvysny.kaributesting.v10.LocatorJ.*;
 import static com.github.mvysny.kaributesting.v10.NotificationsKt.expectNotifications;
@@ -114,7 +112,7 @@ public abstract class EdgeCasesTests {
     @Test
     public void aSecondClickFindsTheDialogOpen() {
         final Button save = _get(Button.class, spec -> spec.withText("Save (double-click me)"));
-        click(save);
+        _click(save);
         MockVaadin.clientRoundtrip();
         // Flow resolves inertness when it writes the response, which Karibu never does
         UI.getCurrent().getInternals().getStateTree().collectChanges(change -> {
@@ -128,7 +126,7 @@ public abstract class EdgeCasesTests {
     @Test
     public void untickingAutoSaveAsks() {
         final Checkbox autoSave = autoSave();
-        setValue(autoSave, false);
+        _setValue(autoSave, false);
         _fireConfirm(confirmDialog("Turn off auto-save?"));
         expectFiberLog("Auto-save: turned off");
         assertFalse(autoSave.getValue());
@@ -137,7 +135,7 @@ public abstract class EdgeCasesTests {
     @Test
     public void noKeepsAutoSaveOn() {
         final Checkbox autoSave = autoSave();
-        setValue(autoSave, false);
+        _setValue(autoSave, false);
         _fireCancel(confirmDialog("Turn off auto-save?"));
         expectFiberLog("Auto-save: kept on");
         assertTrue(autoSave.getValue());

@@ -6,10 +6,8 @@
  */
 package com.example.blockingdialogs;
 
-import com.github.mvysny.blockingdialogs.UIFibers;
 import com.github.mvysny.kaributesting.v10.MockVaadin;
 import com.vaadin.flow.component.Component;
-import com.vaadin.flow.component.HasValue;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.html.ListItem;
@@ -25,7 +23,6 @@ import java.util.function.Supplier;
 import static com.github.mvysny.kaributesting.v10.LocatorJ._click;
 import static com.github.mvysny.kaributesting.v10.LocatorJ._find;
 import static com.github.mvysny.kaributesting.v10.LocatorJ._get;
-import static com.github.mvysny.kaributesting.v10.LocatorJ._setValue;
 import static com.github.mvysny.kaributesting.v10.pro.ConfirmDialogKt._getText;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -69,30 +66,11 @@ public final class DemoTesting {
     }
 
     public static void clickButton(String text) {
-        click(_get(Button.class, spec -> spec.withText(text)));
+        _click(_get(Button.class, spec -> spec.withText(text)));
     }
 
     public static void clickButton(Component in, String text) {
-        click(_get(in, Button.class, spec -> spec.withText(text)));
-    }
-
-    /**
-     * Clicks {@code button} in a UI fiber, as {@code vaadin-blocking-listeners} runs every listener
-     * in production - Karibu's {@code _click} skips the RPC path it hooks ({@code R_rpc_dispatch}).
-     * Returns once the listener parks or ends.
-     * <p>
-     * A failure, Karibu's own included - the button disabled, say - goes to the {@code ErrorHandler},
-     * which fails the test at its end.
-     */
-    public static void click(Button button) {
-        UIFibers.runUntilPark(() -> _click(button));
-    }
-
-    /**
-     * Sets {@code field}'s value as the user would, in a UI fiber, as {@link #click} clicks.
-     */
-    public static <V> void setValue(HasValue<?, V> field, V value) {
-        UIFibers.runUntilPark(() -> _setValue(field, value));
+        _click(_get(in, Button.class, spec -> spec.withText(text)));
     }
 
     /**

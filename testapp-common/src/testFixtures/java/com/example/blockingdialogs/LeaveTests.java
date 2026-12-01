@@ -6,7 +6,6 @@
  */
 package com.example.blockingdialogs;
 
-import com.github.mvysny.blockingdialogs.UIFibers;
 import com.github.mvysny.kaributesting.v10.MockVaadin;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
@@ -49,6 +48,6 @@ public abstract class LeaveTests {
     }
 
     private static void leaveFor(Class<? extends Component> view) {
-        UIFibers.runUntilPark(() -> UI.getCurrent().navigate(view));
+        MockVaadin.runAsClientInvocation(() -> UI.getCurrent().navigate(view));
     }
 }
