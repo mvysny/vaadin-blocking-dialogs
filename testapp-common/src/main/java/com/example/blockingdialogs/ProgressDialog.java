@@ -27,7 +27,7 @@ import java.util.function.Function;
  * A modal progress bar with a Cancel button. {@link #runInBackground} is the blocking form, a job
  * behind the dialog:
  * <pre>{@code
- * UIFibers.runLater(() -> {
+ * button.addClickListener(e -> {
  *     Integer imported = ProgressDialog.runInBackground("Importing", progress -> importAll(progress));
  *     Notification.show(imported == null ? "Cancelled" : "Imported " + imported);
  * });

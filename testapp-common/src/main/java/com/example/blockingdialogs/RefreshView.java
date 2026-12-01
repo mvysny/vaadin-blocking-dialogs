@@ -6,7 +6,6 @@
  */
 package com.example.blockingdialogs;
 
-import com.github.mvysny.blockingdialogs.UIFibers;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
@@ -30,7 +29,7 @@ public class RefreshView extends VerticalLayout {
         add(new H2("F5"),
                 new Paragraph("This page is @PreserveOnRefresh: a reload keeps it, and an open dialog with it."
                         + " The UI fiber waiting on the dialog carries on in the reloaded page."));
-        final Button ask = new Button("Ask, then press F5", e -> UIFibers.runLater(RefreshView::survivesF5));
+        final Button ask = new Button("Ask, then press F5", e -> survivesF5());
         ask.addThemeVariants(ButtonVariant.PRIMARY);
         add(ask);
         add(new TryThis("Ask, press F5: the dialog comes back; answer it, and the log says so.",

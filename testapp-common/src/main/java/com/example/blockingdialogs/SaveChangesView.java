@@ -6,7 +6,6 @@
  */
 package com.example.blockingdialogs;
 
-import com.github.mvysny.blockingdialogs.UIFibers;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
@@ -43,7 +42,7 @@ public class SaveChangesView extends VerticalLayout {
         final Button close = new Button("Close");
         close.addThemeVariants(ButtonVariant.PRIMARY);
         // demo:begin blocking
-        close.addClickListener(e -> UIFibers.runLater(this::close));
+        close.addClickListener(e -> close());
         // demo:end blocking
         add(editor, new HorizontalLayout(close, new Button("Close (callbacks)", e -> closeWithCallbacks()),
                 new Button("New draft", e -> editor.setValue(DRAFT))), files);

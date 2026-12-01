@@ -36,8 +36,12 @@ of every listener in the app, so it is opt-in: a jar of its own, on the API alon
 - **Step A, 2026-12-01: the demo unchanged**, its listeners still calling `runLater`, now from
   inside a UI fiber. All 13 browser tests and the Karibu suite pass; the listeners run on
   `blocking-dialogs-ui-fiber-N` threads, the inert-dropped double click too.
-- **Step B: the `runLater` wraps gone** from the demo's listeners, the Karibu tests clicking inside
-  `runUntilPark` (`Q_karibu`).
+- **Step B, 2026-12-01: the `runLater` wraps gone** from the demo's listeners, and with them
+  `testapp-common` depends on the jar, so every app's demo has it. The Karibu tests click through
+  `DemoTesting.click`, `_click()` inside `runUntilPark` (`Q_karibu`). All 37 Karibu and 13 browser
+  tests pass; only "Two UI fibers at once" still calls `runLater`, for its inner UI fiber. A click
+  helper's failure - Karibu refusing a disabled button - now reaches the `ErrorHandler`, failing the
+  test only at its end.
 - **Step C: a `BeforeLeaveObserver` that asks**, and a browser test clicking away from it
   (`Q_navigation`).
 

@@ -7,7 +7,6 @@
 package com.example.blockingdialogs;
 
 import com.github.mvysny.blockingdialogs.BlockingDialogs;
-import com.github.mvysny.blockingdialogs.UIFibers;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.html.H2;
@@ -38,7 +37,7 @@ public class DeleteFilesView extends VerticalLayout {
         final Button deleteAll = new Button("Delete all");
         deleteAll.addThemeVariants(ButtonVariant.PRIMARY);
         // demo:begin blocking
-        deleteAll.addClickListener(e -> UIFibers.runLater(this::deleteAll));
+        deleteAll.addClickListener(e -> deleteAll());
         // demo:end blocking
         add(new HorizontalLayout(deleteAll, new Button("Delete all (callbacks)", e -> deleteAllWithCallbacks()),
                 new Button("Restore files", e -> {

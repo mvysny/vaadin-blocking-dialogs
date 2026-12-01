@@ -6,7 +6,6 @@
  */
 package com.example.blockingdialogs;
 
-import com.github.mvysny.blockingdialogs.UIFibers;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.html.H2;
@@ -38,11 +37,10 @@ public class ImportView extends VerticalLayout {
         final Button importButton = new Button("Import");
         importButton.addThemeVariants(ButtonVariant.PRIMARY);
         // demo:begin blocking
-        importButton.addClickListener(e -> UIFibers.runLater(this::importRecords));
+        importButton.addClickListener(e -> importRecords());
         // demo:end blocking
         // demo:begin wrong
-        final Button wrongWay = new Button("Import on the UI fiber (freezes the app)",
-                e -> UIFibers.runLater(this::importOnTheUIFiber));
+        final Button wrongWay = new Button("Import on the UI fiber (freezes the app)", e -> importOnTheUIFiber());
         // demo:end wrong
         add(new HorizontalLayout(importButton, wrongWay));
         add(new TryThis("Import, and watch the clock in the header: it keeps ticking, and the bar moves.",

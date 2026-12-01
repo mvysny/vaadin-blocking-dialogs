@@ -6,6 +6,7 @@
  */
 package com.example.blockingdialogs;
 
+import com.github.mvysny.blockingdialogs.UIFibers;
 import com.github.mvysny.kaributesting.v10.MockVaadin;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
@@ -66,11 +67,23 @@ public final class DemoTesting {
     }
 
     public static void clickButton(String text) {
-        _click(_get(Button.class, spec -> spec.withText(text)));
+        click(_get(Button.class, spec -> spec.withText(text)));
     }
 
     public static void clickButton(Component in, String text) {
-        _click(_get(in, Button.class, spec -> spec.withText(text)));
+        click(_get(in, Button.class, spec -> spec.withText(text)));
+    }
+
+    /**
+     * Clicks {@code button} in a UI fiber, as {@code vaadin-blocking-listeners} runs every listener
+     * in production - Karibu's {@code _click} skips the RPC path it hooks ({@code R_rpc_dispatch}).
+     * Returns once the listener parks or ends.
+     * <p>
+     * A failure, Karibu's own included - the button disabled, say - goes to the {@code ErrorHandler},
+     * which fails the test at its end.
+     */
+    public static void click(Button button) {
+        UIFibers.runUntilPark(() -> _click(button));
     }
 
     /**

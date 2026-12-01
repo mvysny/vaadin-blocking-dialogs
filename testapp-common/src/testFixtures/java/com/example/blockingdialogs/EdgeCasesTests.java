@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static com.example.blockingdialogs.DemoTesting.awaitUntil;
+import static com.example.blockingdialogs.DemoTesting.click;
 import static com.example.blockingdialogs.DemoTesting.clickButton;
 import static com.example.blockingdialogs.DemoTesting.confirmDialog;
 import static com.example.blockingdialogs.DemoTesting.expectFiberLog;
@@ -110,7 +111,7 @@ public abstract class EdgeCasesTests {
     @Test
     public void aSecondClickFindsTheDialogOpen() {
         final Button save = _get(Button.class, spec -> spec.withText("Save (double-click me)"));
-        _click(save);
+        click(save);
         MockVaadin.clientRoundtrip();
         // Flow resolves inertness when it writes the response, which Karibu never does
         UI.getCurrent().getInternals().getStateTree().collectChanges(change -> {

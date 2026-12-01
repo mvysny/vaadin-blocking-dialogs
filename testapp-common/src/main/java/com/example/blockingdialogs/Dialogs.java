@@ -16,13 +16,13 @@ import java.util.concurrent.CompletableFuture;
 /**
  * The app's own blocking dialogs, {@code JOptionPane}-style, each a few lines over
  * {@link BlockingDialogs} - the library ships none, since every app wants its own texts and buttons.
- * Call them inside a UI fiber:
+ * Call them inside a UI fiber - any listener, with {@code vaadin-blocking-listeners}:
  * <pre>{@code
- * button.addClickListener(e -> UIFibers.runLater(() -> {
+ * button.addClickListener(e -> {
  *     if (Dialogs.confirm("Delete notes.txt?")) {
  *         store.delete("notes.txt");
  *     }
- * }));
+ * });
  * }</pre>
  * The {@code new...} builders make the same dialogs for callback-style code.
  */

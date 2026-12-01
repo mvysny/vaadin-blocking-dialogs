@@ -19,6 +19,8 @@ java {
 dependencies {
     // the demo is written against the runner-neutral API alone; each app adds its runner
     api(project(":vaadin-blocking-dialogs"))
+    // and its listeners block as written: this jar runs each in a UI fiber, in every app
+    api(project(":vaadin-blocking-listeners"))
     api(libs.vaadin.core)
     compileOnly(libs.jakarta.servlet)  // each app's servlet container brings it
     implementation(libs.slf4j.api)

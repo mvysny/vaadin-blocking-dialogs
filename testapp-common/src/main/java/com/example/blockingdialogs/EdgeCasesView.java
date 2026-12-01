@@ -33,28 +33,26 @@ public class EdgeCasesView extends VerticalLayout {
 
     public EdgeCasesView() {
         add(new H2("Edge cases"),
-                new Paragraph("Each button starts a UI fiber; the log below says what it did. Open this"
+                new Paragraph("Each button's listener is a UI fiber; the log below says what it did. Open this"
                         + " page in a second tab too: the log is the session's, so it shows in both."));
         final Button doubleClick = new Button("Save (double-click me)");
         // for two clicks the browser sends in one request: the dialog can't drop the second
         doubleClick.setDisableOnClick(true);
         doubleClick.addClickListener(e -> {
             log.add("Double-click: a click started a UI fiber");
-            UIFibers.runLater(() -> {
-                try {
-                    Dialogs.confirm("Saved once: the second click was dropped.");
-                } finally {
-                    doubleClick.setEnabled(true);
-                }
-            });
+            try {
+                Dialogs.confirm("Saved once: the second click was dropped.");
+            } finally {
+                doubleClick.setEnabled(true);
+            }
         });
         final FlexLayout buttons = new FlexLayout(
-                new Button("Escape without an answer", e -> UIFibers.runLater(this::escapeUnanswered)),
-                new Button("F5 with a dialog open", e -> UIFibers.runLater(this::endsOnF5)),
-                new Button("Close the tab with a dialog open", e -> UIFibers.runLater(this::tabClose)),
-                new Button("Throw after the dialog", e -> UIFibers.runLater(EdgeCasesView::throwAfterDialog)),
-                new Button("Two UI fibers at once", e -> UIFibers.runLater(this::twoUIFibers)),
-                new Button("Which thread?", e -> UIFibers.runLater(this::whichThread)),
+                new Button("Escape without an answer", e -> escapeUnanswered()),
+                new Button("F5 with a dialog open", e -> endsOnF5()),
+                new Button("Close the tab with a dialog open", e -> tabClose()),
+                new Button("Throw after the dialog", e -> throwAfterDialog()),
+                new Button("Two UI fibers at once", e -> twoUIFibers()),
+                new Button("Which thread?", e -> whichThread()),
                 doubleClick);
         buttons.setFlexWrap(FlexLayout.FlexWrap.WRAP);
         buttons.getStyle().set("gap", "var(--lumo-space-s)");

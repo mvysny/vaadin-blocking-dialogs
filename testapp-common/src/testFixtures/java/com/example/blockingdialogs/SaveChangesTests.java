@@ -7,7 +7,6 @@
 package com.example.blockingdialogs;
 
 import com.vaadin.flow.component.UI;
-import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
 import org.junit.jupiter.api.AfterEach;
@@ -111,7 +110,7 @@ public abstract class SaveChangesTests {
     private static void answerFileName(String name) {
         final PromptDialog prompt = _get(PromptDialog.class);
         _setValue(_get(prompt, TextField.class, spec -> spec.withLabel("File name")), name);
-        _click(_get(prompt, Button.class, spec -> spec.withText("OK")));
+        clickButton(prompt, "OK");
     }
 
     private static int length(String name) {
