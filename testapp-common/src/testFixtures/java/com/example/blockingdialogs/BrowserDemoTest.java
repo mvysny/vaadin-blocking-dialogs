@@ -10,6 +10,7 @@ import com.github.mvysny.vaadinboot.VaadinBoot;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.options.AriaRole;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -187,7 +188,9 @@ public abstract class BrowserDemoTest extends AbstractBasePlaywrightIT {
         assertEquals("connected", page.evaluate("() => window.Vaadin.connectionState.state"));
         dialog.confirm();
         assertAt(DeleteFilesView.class);
-        assertThat(page.locator("h2")).hasText("Delete files");
+        // by name: in dev mode, Vaadin's "App is running in development mode" banner has an h2 too
+        assertThat(page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Delete files")
+                .setExact(true))).isVisible();
     }
 
     @Test
