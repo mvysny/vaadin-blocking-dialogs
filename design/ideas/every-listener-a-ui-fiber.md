@@ -21,8 +21,12 @@ returns a `ServerRpcHandler` whose `getInvocationHandlers()` wraps every `RpcInv
   change-event `Runnable` its `handle()` returns, not `handle()` itself.
 
 No wiring: a `VaadinServiceInitListener` in `META-INF/services` adds it through
-`ServiceInitEvent.addRequestHandler()`, which runs ahead of the built-in one. It changes the thread
-of every listener in the app, so it is opt-in (`Q_opt_in`).
+`ServiceInitEvent.addRequestHandler()`, which runs ahead of the built-in one. It overrides no
+`VaadinService` method, so it composes with any service subclass - loom's, which overrides
+`getSessionLock` alone, and Spring's (`R_service_init_listeners`). It changes the thread
+of every listener in the app, so it is opt-in: a jar of its own, on the API alone, whose
+`META-INF/services` entry is the switch - a dependency choice, as the runner is
+(`D_spi_exactly_one`). Its name: `Q_jar_name`.
 
 **`runUntilPark`, not `runLater`.** `runLater` would run every listener after the response's UIDL
 is built: every change pushed, an app without `@Push` broken even where nothing parks,
@@ -88,8 +92,8 @@ with an app's own UI subclass. Leaning: keep it explicit.
   snapshot when it starts or is woken, restored for the segment, as the request is
   (`D_request_in_ui_fiber`)? A pluggable capture-and-restore hook in the API, so it works the same
   on every runner - or leave it to the app?
-- **`Q_opt_in`** - its own jar, whose `META-INF/services` entry is the switch, or a flag in the API
-  jar? A jar is a dependency choice, as the runner is (`D_spi_exactly_one`).
+- **`Q_jar_name`** - not `vaadin-blocking-dialogs-automatic`. `vaadin-blocking-listeners`, what the
+  app gains? `vaadin-uifiber-listeners` joins the `uifiber` family, which is the runner side.
 - **`Q_navigation`** - wrap navigation (`navigation` RPCs and the UI's `ui-navigate` event) or leave
   it out? Needs a browser probe of a parked `BeforeLeaveObserver`: does the client router cope with
   a late answer through a push?

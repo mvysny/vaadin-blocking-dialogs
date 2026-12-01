@@ -162,6 +162,9 @@ above and cut the fat — a marker already says where a claim came from.
   code path drops a session listener because the file exists. **[src, flow 2.4 and 25.2.6]**
 - In a Spring Boot fat jar the service's classloader sees `BOOT-INF/lib`, so a library jar's
   `META-INF/services` is found. **[unverified]**
+- `SpringVaadinServletService` overrides no request-handler method, so a listener's
+  `addRequestHandler()` lands ahead of the built-in handlers as without Spring. **[src, vaadin-spring
+  25.4.0-beta2]**
 - A `SessionInitListener` that throws doesn't fail the session: the exception goes to
   `session.getErrorHandler()` (`DefaultErrorHandler` logs it), and the session and the remaining
   listeners carry on. **[src, Vaadin 25.2.6 `onVaadinSessionStarted`; 25.3.0 through
