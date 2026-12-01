@@ -118,6 +118,7 @@ public abstract class EdgeCasesTests {
         assertTrue(save.getElement().getNode().isInert(), "the second click is dropped");
         _fireConfirm(confirmDialog("Saved once"));
         expectFiberLog("Double-click: a click started a UI fiber");
+        assertTrue(save.isEnabled(), "re-enabled once the UI fiber ended");
     }
 
     private static Dialog escapeDialog() {

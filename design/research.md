@@ -198,6 +198,18 @@ above and cut the fat — a marker already says where a claim came from.
 - Karibu's `_click()` fires the DOM event straight into the element's `ElementListenerMap`, never
   through `ServerRpcHandler`. **[src, Karibu 2.7.3]**
 
+## R_batched_clicks — two clicks in one request: the modal the first opens can't drop the second
+
+- Flow's client sends its queued invocations on a 0 ms timeout (`ServerRpcQueue.flush`,
+  `TrackingScheduler.scheduleDeferred`): clicks fired before it runs share one request. **[src,
+  Vaadin 25.3.7]**
+- Inertness is resolved only as the response is written - `InertData` caches it in
+  `collectChanges` - so an invocation later in the request that opened a modal still runs. **[src]**
+- Playwright's `dblclick()` fires both clicks before that timeout: both listeners ran, 3 ms apart on
+  one request thread, and two dialogs opened. A click fired after it, the request in flight, waits
+  in the client and is dropped as inert. **[verified 2026-12-01, Vaadin 25.3.7, Playwright 1.65.1's
+  Chromium]**
+
 ## R_access_task_no_request — an access task sees no request; who copes with that
 
 - `VaadinService.runPendingAccessTasks` calls `CurrentInstance.clearAll()`, then

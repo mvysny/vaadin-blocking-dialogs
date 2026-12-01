@@ -20,6 +20,10 @@ public class FiberLogList extends OrderedList {
     @Nullable
     private Registration listening;
 
+    public FiberLogList() {
+        setTestId("fiber-log");
+    }
+
     @Override
     protected void onAttach(AttachEvent attachEvent) {
         super.onAttach(attachEvent);

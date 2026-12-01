@@ -84,7 +84,9 @@ first segment runs inside the click request's ultimate unlock, before the lock i
 (`R_unlock_pushes`). A runner whose UI fiber starts after the request responds pays for it: the
 request waits for the UI fiber's first park or end before responding — short and bounded, unlike the
 endless park of `R_async_push_no_response`. Not promised: a first segment that ends without parking
-releases the lock like any listener, and a later click runs the listener again.
+releases the lock like any listener, and a later click runs the listener again. Nor two clicks the
+client sends in one request (`R_batched_clicks`): plain Vaadin runs both too, and its
+`setDisableOnClick(true)` is the fix, so we document it rather than drop invocations ourselves.
 
 ## D_run_until_park — Why `runUntilPark` beside `runLater`, rather than one entry point that returns after the first park?
 

@@ -25,18 +25,21 @@ import org.vaadin.addons.dramafinder.element.ButtonElement;
 import org.vaadin.addons.dramafinder.element.ConfirmDialogElement;
 import org.vaadin.addons.dramafinder.element.DialogElement;
 import org.vaadin.addons.dramafinder.element.NotificationElement;
+import org.vaadin.addons.dramafinder.element.ProgressBarElement;
 
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.vaadin.addons.dramafinder.element.query.ElementQueries.find;
 
 /**
  * The demo in Chromium, served by the app of the runner that extends it: what Karibu can't see - the
- * dialog reaching the browser while the code waits, push, the answering click getting through. Each
- * app runs it once, as it runs {@link DemoTest}:
+ * dialog reaching the browser while the code waits, push, the answering click getting through, a
+ * reload or a closed tab ending the UI. Each app runs it once, as it runs {@link DemoTest}:
  * <pre>{@code
  * class LoomBrowserTest extends BrowserDemoTest {
  *     @Override
@@ -45,9 +48,9 @@ import static org.vaadin.addons.dramafinder.element.query.ElementQueries.find;
  *     }
  * }
  * }</pre>
- * Tagged {@code browser}, which {@code test} leaves out and {@code browserTest} runs. Every test
- * opens {@link SaveChangesView} in a session of its own and fails on a client-side error. A failing
- * test leaves a screenshot and the page's components in {@code build/agent-report/}.
+ * Tagged {@code browser}, which {@code test} leaves out and {@code browserTest} runs. Every test runs
+ * in a session of its own, opening on {@link SaveChangesView}, and fails on a client-side error. A
+ * failing test leaves a screenshot and the page's components in {@code build/agent-report/}.
  */
 @Tag("browser")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -122,18 +125,115 @@ public abstract class BrowserDemoTest extends AbstractBasePlaywrightIT {
     public void aSecondTabWorksWhileADialogIsOpen() {
         click(page, "Close");
         final ConfirmDialogElement dialog = confirmDialog(page, "Save changes before closing?");
-        // the same session: a context of its own, since the page's own takes no second page, with
-        // the page's session cookie
         try (BrowserContext context = getBrowser().newContext()) {
-            context.addCookies(page.context().cookies());
-            final Page secondTab = context.newPage();
-            RouteNavigation.navigate(secondTab, getUrl(), SaveChangesView.class);
+            final Page secondTab = secondTab(context, SaveChangesView.class);
             click(secondTab, "Close");
             confirmDialog(secondTab, "Save changes before closing?").reject();
             NotificationElement.getByText(secondTab, "Closed without saving").assertOpen();
         }
         dialog.reject();
         NotificationElement.getByText(page, "Closed without saving").assertOpen();
+    }
+
+    @Test
+    public void aDialogPerFileDeletesTheAnsweredOnes() {
+        navigate(DeleteFilesView.class);
+        click(page, "Delete all");
+        answerDelete("draft.txt", "Yes");
+        answerDelete("ideas.txt", "No");
+        answerDelete("notes.txt", "Yes to all");
+        NotificationElement.getByText(page, "Deleted 4 files").assertOpen();
+    }
+
+    @Test
+    public void theImportPushesItsProgress() {
+        navigate(ImportView.class);
+        click(page, "Import");
+        final DialogElement dialog = DialogElement.getByHeaderText(page, "Importing records");
+        // the job's thread sets it while the UI fiber is parked; only a push brings it here
+        final ProgressBarElement bar = dialog.find(ProgressBarElement.class).single();
+        assertThat(bar.getLocator()).hasAttribute("aria-valuenow", Pattern.compile("0\\.\\d+"));
+        NotificationElement.getByText(page, "Imported " + ImportView.RECORDS + " records").assertOpen();
+        dialog.assertClosed();
+    }
+
+    @Test
+    public void cancelStopsTheImport() {
+        navigate(ImportView.class);
+        click(page, "Import");
+        DialogElement.getByHeaderText(page, "Importing records").find(ButtonElement.class).withText("Cancel")
+                .single().click();
+        NotificationElement.getByText(page, "Import cancelled").assertOpen();
+    }
+
+    @Test
+    public void f5KeepsTheDialogOfAPreservedPage() {
+        navigate(RefreshView.class);
+        click(page, "Ask, then press F5");
+        confirmDialog(page, "Press F5 now, then answer.");
+        page.reload();
+        confirmDialog(page, "Press F5 now, then answer.").confirm();
+        expectFiberLog("F5: answered Yes, in the reloaded UI");
+    }
+
+    @Test
+    public void aClickDuringTheRequestFindsTheDialogOpen() {
+        // the client sends on a 0 ms timeout, so the second click fires with the first one's
+        // request in flight, and reaches the server once the dialog has made the button inert
+        find(page, ButtonElement.class).withText("Close").single().getLocator()
+                .evaluate("button => { button.click(); setTimeout(() => button.click()); }");
+        confirmDialog(page, "Save changes before closing?").cancel();
+        assertThat(find(page, ConfirmDialogElement.class).withAttribute("opened").getLocator()).hasCount(0);
+    }
+
+    @Test
+    public void aDoubleClickRunsTheActionOnce() {
+        navigate(EdgeCasesView.class);
+        final ButtonElement save = find(page, ButtonElement.class).withText("Save (double-click me)").single();
+        // both clicks in one request, which only disable-on-click splits (R_batched_clicks)
+        save.getLocator().dblclick();
+        confirmDialog(page, "Saved once: the second click was dropped.").confirm();
+        expectFiberLog("Double-click: a click started a UI fiber");
+        save.assertEnabled();
+    }
+
+    @Test
+    public void escapeEndsTheUIFiberQuietly() {
+        navigate(EdgeCasesView.class);
+        click(page, "Escape without an answer");
+        DialogElement.getByHeaderText(page, "Escape").closeWithEscape();
+        expectFiberLog("Escape: the dialog closed unanswered, so its wait died", "Escape: finally ran");
+        assertEquals(0, find(page, NotificationElement.class).count(), "no error reached the ErrorHandler");
+    }
+
+    @Test
+    public void anExceptionReachesTheErrorHandler() {
+        navigate(EdgeCasesView.class);
+        click(page, "Throw after the dialog");
+        confirmDialog(page, "Throw an exception now?").confirm();
+        NotificationElement.getByText(page, "Error: Thrown by a UI fiber after its dialog").assertOpen();
+    }
+
+    @Test
+    public void f5EndsTheUIFiberOfAPageNotPreserved() {
+        navigate(EdgeCasesView.class);
+        click(page, "F5 with a dialog open");
+        confirmDialog(page, "Press F5 now: this page is not @PreserveOnRefresh, so the reload ends this UI fiber.");
+        page.reload();
+        expectFiberLog("F5 here: finally ran");
+    }
+
+    @Test
+    public void closingTheTabRunsFinally() {
+        navigate(EdgeCasesView.class);
+        try (BrowserContext context = getBrowser().newContext()) {
+            final Page secondTab = secondTab(context, EdgeCasesView.class);
+            click(secondTab, "Close the tab with a dialog open");
+            confirmDialog(secondTab, "Close this browser tab now, and watch the log in another tab of this page.");
+            // as the user closes it: Flow's unload beacon goes on pagehide
+            secondTab.waitForClose(() -> secondTab.close(new Page.CloseOptions().setRunBeforeUnload(true)));
+        }
+        expectFiberLog("Tab close: finally ran");
     }
 
     private static void click(Page page, String button) {
@@ -148,6 +248,30 @@ public abstract class BrowserDemoTest extends AbstractBasePlaywrightIT {
         final ConfirmDialogElement dialog = find(page, ConfirmDialogElement.class).withAttribute("opened").single();
         dialog.assertMessage(message);
         return dialog;
+    }
+
+    private void answerDelete(String file, String button) {
+        DialogElement.getByHeaderText(page, "Delete " + file + "?").find(ButtonElement.class).withText(button)
+                .single().click();
+    }
+
+    /**
+     * Waits for the page's {@link FiberLogList} to show exactly {@code entries}.
+     */
+    private void expectFiberLog(String... entries) {
+        assertThat(page.getByTestId("fiber-log").locator("li")).hasText(entries);
+    }
+
+    /**
+     * @param context closed by the caller; a context of its own, since the page's own takes no
+     *                second page.
+     * @return a second tab of the page's session, at {@code view}.
+     */
+    private Page secondTab(BrowserContext context, Class<?> view) {
+        context.addCookies(page.context().cookies());
+        final Page tab = context.newPage();
+        RouteNavigation.navigate(tab, getUrl(), view);
+        return tab;
     }
 
     private static int freePort() throws IOException {

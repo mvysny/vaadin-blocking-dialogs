@@ -123,7 +123,9 @@ The same under every runner:
 - **A double click runs the action once.** The session handles no other request until the UI fiber
   has opened its first dialog, so a second click finds the dialog already open, and Vaadin ignores
   it as it ignores any click outside a modal dialog. A UI fiber that ends without opening one
-  protects nothing, as any listener.
+  protects nothing, as any listener. Two clicks fast enough to reach the server in one request
+  both run, as in any Vaadin app: where that matters, call `button.setDisableOnClick(true)`, and
+  `button.setEnabled(true)` in a `finally` once the UI fiber is done.
 - **The answer is handled first.** The code after `showAndAwait` runs right after the answering
   click's listener, before the session handles any other request - as Swing runs a modal dialog's
   caller.

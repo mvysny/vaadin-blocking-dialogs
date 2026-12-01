@@ -36,9 +36,17 @@ public class EdgeCasesView extends VerticalLayout {
                 new Paragraph("Each button starts a UI fiber; the log below says what it did. Open this"
                         + " page in a second tab too: the log is the session's, so it shows in both."));
         final Button doubleClick = new Button("Save (double-click me)");
+        // for two clicks the browser sends in one request: the dialog can't drop the second
+        doubleClick.setDisableOnClick(true);
         doubleClick.addClickListener(e -> {
             log.add("Double-click: a click started a UI fiber");
-            UIFibers.runLater(() -> Dialogs.confirm("Saved once: the second click found this dialog open and was dropped."));
+            UIFibers.runLater(() -> {
+                try {
+                    Dialogs.confirm("Saved once: the second click was dropped.");
+                } finally {
+                    doubleClick.setEnabled(true);
+                }
+            });
         });
         final FlexLayout buttons = new FlexLayout(
                 new Button("Escape without an answer", e -> UIFibers.runLater(this::escapeUnanswered)),
