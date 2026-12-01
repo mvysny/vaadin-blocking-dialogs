@@ -293,3 +293,19 @@ Why not Karibu through the real RPC path: a rewrite of Karibu, whose point is th
 the app writes the lambda, not a listeners-jar method that won't compile without the jar: an app
 may not test with Karibu at all. The cost: installed without the jar, tests turn more lenient than
 production - a listener blocking without `runLater` passes.
+
+## D_blocking_listeners — Why does an opt-in jar run every client invocation in a UI fiber, hooked into Flow's RPC dispatch, rather than each listener calling `runLater`?
+
+A forgotten `runLater` shows only when the dialog throws "runs no UI fiber"; with the jar,
+`if (confirm("Delete?")) delete();` works in any listener as written. Flow's seam is the RPC
+dispatch (`R_rpc_dispatch`), added by a `VaadinServiceInitListener`, so it composes with any service
+subclass (`R_service_init_listeners`). Why `runUntilPark`, not `runLater`: `runLater` runs after the
+response is built - an app without `@Push` broken where nothing parks, `@ClientCallable` results
+late; `runUntilPark` keeps the invocations' order and `D_input_exclusion`. Why opt-in, the jar the
+switch (`D_spi_exactly_one`): every listener leaves the request thread, and its thread-locals with
+it. Why refuse `@Push(transport = WEBSOCKET)`: once its socket is up the client sends past the hook,
+some listeners wrapped and others not. Why not our own `UI.access()`, a UI subclass: every signal
+effect would turn into a UI fiber, and it clashes with the app's own. The cost: a UI fiber per
+invocation; Vaadin's own frames park too - the client router, paused while an observer asks, and a
+component's event half-fired unless a modal makes the UI inert; and an explicit `runUntilPark` in
+a listener runs inline (`D_run_until_park`).
