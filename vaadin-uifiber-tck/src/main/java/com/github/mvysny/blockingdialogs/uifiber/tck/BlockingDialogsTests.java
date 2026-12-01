@@ -10,12 +10,13 @@ import com.github.mvysny.blockingdialogs.BlockingDialogs;
 import com.github.mvysny.blockingdialogs.ConfirmDialogOutcome;
 import com.github.mvysny.blockingdialogs.UIFibers;
 import com.github.mvysny.kaributesting.v10.MockVaadin;
-import com.vaadin.flow.component.ComponentUtil;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.internal.nodefeature.ElementPropertyMap;
+import com.vaadin.flow.internal.nodefeature.PropertyChangeDeniedException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -65,14 +66,26 @@ public abstract class BlockingDialogsTests {
         }
 
         @Test
-        public void closedWithoutAnswerIsCancel() {
+        public void closedByTheAppIsCancel() {
             UIFibers.runLater(() -> log.add("answer: " + BlockingDialogs.showAndAwait(confirmDialog("Sure?"))));
-            // Escape with the Cancel button hidden: the dialog closes, no CancelEvent
-            final ConfirmDialog dialog = _get(ConfirmDialog.class);
-            dialog.close();
-            ComponentUtil.fireEvent(dialog, new ConfirmDialog.ClosedEvent(dialog, true));
+            _get(ConfirmDialog.class).close();
             MockVaadin.clientRoundtrip();
             assertEquals(List.of("answer: CANCEL"), log);
+        }
+
+        /**
+         * A Confirm click as Vaadin 25 handles it: the client's {@code opened=false} first, then the
+         * click ({@code R_confirm_dialog_close}).
+         */
+        @Test
+        public void closedByTheUserIsNoAnswerOfItsOwn() throws PropertyChangeDeniedException {
+            UIFibers.runLater(() -> log.add("answer: " + BlockingDialogs.showAndAwait(confirmDialog("Sure?"))));
+            final ConfirmDialog dialog = _get(ConfirmDialog.class);
+            dialog.getElement().getNode().getFeature(ElementPropertyMap.class)
+                    .deferredUpdateFromClient("opened", false).run();
+            _fireConfirm(dialog);
+            MockVaadin.clientRoundtrip();
+            assertEquals(List.of("answer: CONFIRM"), log);
         }
 
         @Test

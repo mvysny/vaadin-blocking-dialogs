@@ -365,3 +365,19 @@ router's navigation while an observer asks, and a component's event, half-fired 
 unless a modal makes the UI inert; and an explicit `runUntilPark` in a listener runs
 inline (`D_run_until_park`), so an epilogue after it misses the response that shows the dialog
 unless it moves into `ui.beforeClientResponse`.
+
+## D_vaadin_floor — Why do the API, the SPI and loom run on Vaadin 24 while `vaadin-blocking-listeners` needs 25, checked by compiling against 24 rather than testing on it?
+
+Vaadin 24 on Java 17 is where a Swing app moving to the web often lands, and the three need nothing
+25 adds: a `ConfirmDialog` the app closes is noticed through its `opened` property, which both
+have, not 25's `ClosedEvent` (`R_confirm_dialog_close`). The listeners jar needs 25 twice over:
+its `RpcInvocationHandler` takes Jackson 3's `JsonNode`, elemental's `JsonObject` on 24, and it
+pauses the client router through `UIInternals.getWrapperElement()`, 25 only. A 24 variant is a
+second copy of the hook on another JSON API that no test runs; a 24 app wraps its blocking
+listeners in `runLater` instead. On 24 the jar fails the startup, naming that way out, as it
+refuses `WEBSOCKET` (`D_blocking_listeners`), rather than leave it to a linkage error later. Why
+compile against 24 rather than test on it: every test, the TCK and the demo run on 25 alone -
+Vaadin 25 needs Java 21, and the TCK covers the listeners jar too, so a run on 24 means a TCK
+without it. Compiling against the floor fails on a 25-only call - it caught `addClosedListener` -
+and the tests on 25 fail on a 24 API that 25 dropped. Neither catches 24 behaving differently at
+runtime: `R_preserve_migration` was checked on 25 alone.

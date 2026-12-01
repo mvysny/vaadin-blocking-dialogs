@@ -12,6 +12,8 @@ import com.vaadin.flow.component.ComponentEventListener;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.dialog.Dialog;
+import com.vaadin.flow.dom.PropertyChangeEvent;
+import com.vaadin.flow.dom.PropertyChangeListener;
 import com.vaadin.flow.router.BeforeLeaveEvent;
 import com.vaadin.flow.router.BeforeLeaveEvent.ContinueNavigationAction;
 import com.vaadin.flow.router.BeforeLeaveObserver;
@@ -97,14 +99,13 @@ public final class BlockingDialogs {
                 dialog.addConfirmListener(new Answer<>(answer, ConfirmDialogOutcome.CONFIRM)),
                 dialog.addRejectListener(new Answer<>(answer, ConfirmDialogOutcome.REJECT)),
                 dialog.addCancelListener(new Answer<>(answer, ConfirmDialogOutcome.CANCEL)),
-                // Escape with the Cancel button hidden closes the dialog but sends no CancelEvent
-                dialog.addClosedListener(new Answer<>(answer, ConfirmDialogOutcome.CANCEL)));
+                dialog.getElement().addPropertyChangeListener("opened", new ClosedByTheApp(answer)));
         dialog.open();
         try {
             return UIFibers.awaitAnchored(dialog, answer, null);
         } finally {
-            dialog.close();
             listeners.forEach(Registration::remove);
+            dialog.close();
         }
     }
 
@@ -153,6 +154,29 @@ public final class BlockingDialogs {
         public void onComponentEvent(E event) {
             if (answer != null) {
                 answer.complete(outcome);
+            }
+        }
+    }
+
+    /**
+     * Answers Cancel when the app closes the dialog itself, which fires no dialog event.
+     *
+     * @implNote Skips a close from the client: the user's button or Escape answers through its own
+     * event, which Vaadin 25 handles after the {@code opened} sync of the same request
+     * ({@code R_confirm_dialog_close}).
+     */
+    private static final class ClosedByTheApp implements PropertyChangeListener {
+        @Nullable
+        private final transient Completable<ConfirmDialogOutcome> answer;
+
+        ClosedByTheApp(Completable<ConfirmDialogOutcome> answer) {
+            this.answer = answer;
+        }
+
+        @Override
+        public void propertyChange(PropertyChangeEvent event) {
+            if (answer != null && !event.isUserOriginated() && !Boolean.TRUE.equals(event.getValue())) {
+                answer.complete(ConfirmDialogOutcome.CANCEL);
             }
         }
     }

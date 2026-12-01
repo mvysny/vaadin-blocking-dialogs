@@ -14,8 +14,8 @@ dependencies {
     implementation(project(":vaadin-uifiber-spi"))
     implementation(libs.slf4j.api)
 
-    // the app brings its own Vaadin
-    compileOnly(libs.vaadin.core)
+    // the app brings its own Vaadin, 24+: the floor, so that a call newer than that doesn't compile
+    compileOnly(libs.vaadin.floor.core)
     compileOnly(libs.jakarta.servlet)
 
     // only RunnerLoader is tested here; the rest runs in vaadin-uifiber-tck, once per runner

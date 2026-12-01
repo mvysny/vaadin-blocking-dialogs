@@ -12,8 +12,8 @@ dependencies {
     // Java has no nullable types; every package is @NullMarked
     api(libs.jspecify)
 
-    // the app brings its own Vaadin
-    compileOnly(libs.vaadin.core)
+    // the app brings its own Vaadin, 24+: the floor, so that a call newer than that doesn't compile
+    compileOnly(libs.vaadin.floor.core)
 }
 
 @Suppress("UNCHECKED_CAST")

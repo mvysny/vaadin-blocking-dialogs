@@ -30,6 +30,7 @@ Every fact lives in exactly one of these; the others link to it.
 ## Invariants
 
 - **Vaadin is `compileOnly` in the published modules.** A bundled Vaadin clashes with the app's own version.
+- **The published modules compile against Vaadin 24, the floor (`libs.vaadin.floor.core`); their tests run on 25.** A 25-only call then fails to compile. `vaadin-blocking-listeners` alone compiles against 25, which it needs; see `D_vaadin_floor`.
 - **Every app and test serving a blocking dialog has `@Push`; the library assumes it.** Without it a change reaches the browser only in a response, so some flows work by accident - a dialog opened straight from a click arrives in that click's - and others stall: one opened after a background job wakes a UI fiber waits for the user's next request; see `R_unlock_pushes`.
 - **Loom: HTTP requests are served by platform threads**, until virtual ones are checked in a real container: a continuation can't mount on a virtual one (`R_vt_scheduler`), so a platform thread carries each segment while the request thread waits.
 - **Loom: every `VaadinService` routes `getSessionLock()` through `VirtualThreadAwareLock.wrap()`** — `testapp-loom`'s servlet extends `LoomVaadinServlet`, Karibu tests use `MockVirtualThreadAwareServlet`. Without it each session's first request fails at init (`SessionLockCheck`), since a UI virtual thread taking the lock would deadlock its session; see `R_vt_lock_identity`.
@@ -39,8 +40,8 @@ Every fact lives in exactly one of these; the others link to it.
 
 ## Module map
 
-- `vaadin-blocking-dialogs` — the runner-neutral API app code is written against, built on the SPI; published.
-- `vaadin-blocking-listeners` — opt-in, on the API alone: runs every listener in a UI fiber, the jar on the classpath the switch; Vaadin 25+; not yet published.
+- `vaadin-blocking-dialogs` — the runner-neutral API app code is written against, built on the SPI; Vaadin 24+; published.
+- `vaadin-blocking-listeners` — opt-in, on the API alone: runs every listener in a UI fiber, the jar on the classpath the switch; Vaadin 25+, refusing 24 at startup; not yet published.
 - `vaadin-uifiber-spi` — `UIFiberRunnerSpi`, what a runner implements and no app calls; published. See `D_spi_split`.
 - `vaadin-uifiber-loom` — the virtual-thread runner, on the SPI alone, ported from `../vaadin-loom`; published. Its test fixtures (`MockVirtualThreadAwareServlet`) are not.
 - `vaadin-uifiber-tck` — the tests every runner passes, the SPI's contract, the API's promises and `vaadin-blocking-listeners`' hook: `UIFiberRunnerTck`, which each runner's tests extend once (`LoomTckTest`); never published. See `D_demo_per_runner`.

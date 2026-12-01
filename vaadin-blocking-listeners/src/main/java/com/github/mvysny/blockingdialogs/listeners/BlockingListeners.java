@@ -11,6 +11,7 @@ import com.vaadin.flow.component.UI;
 import com.vaadin.flow.dom.Element;
 import com.vaadin.flow.server.ServiceInitEvent;
 import com.vaadin.flow.server.VaadinServiceInitListener;
+import com.vaadin.flow.server.Version;
 import com.vaadin.flow.server.communication.ServerRpcHandler;
 import com.vaadin.flow.server.communication.UidlRequestHandler;
 import com.vaadin.flow.server.communication.rpc.RpcInvocationHandler;
@@ -37,6 +38,8 @@ import java.util.stream.Collectors;
  * listener that never parks still ends before the response is written, and one that parks gets its
  * dialog into that response.
  * <p>
+ * Needs Vaadin 25+, unlike the API: on 24 the app fails to start.
+ * <p>
  * Refuses {@code @Push(transport = WEBSOCKET)}, whose client sends the invocations past this once its
  * socket is up: the UI's first request fails. Every other transport sends them through here.
  * <p>
@@ -54,8 +57,20 @@ import java.util.stream.Collectors;
 public final class BlockingListeners implements VaadinServiceInitListener {
     @Override
     public void serviceInit(ServiceInitEvent event) {
+        refuseVaadin24();
         event.addRequestHandler(new UIFiberUidlRequestHandler());
         event.getSource().addUIInitListener(e -> refuseWebsocket(e.getUI()));
+    }
+
+    /**
+     * Fails the app's startup on Vaadin 24, whose {@code RpcInvocationHandler} takes elemental's
+     * {@code JsonObject}, not Jackson 3's {@code JsonNode}.
+     */
+    private static void refuseVaadin24() {
+        if (Version.getMajorVersion() < 25) {
+            throw new Error("vaadin-blocking-listeners needs Vaadin 25+, this is Flow " + Version.getFullVersion()
+                    + "; on Vaadin 24, remove the jar and start a blocking listener's UI fiber with UIFibers.runLater");
+        }
     }
 
     /**

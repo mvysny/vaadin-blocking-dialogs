@@ -19,12 +19,10 @@ Apps that can't take loom's JDK 24+ floor and its reflection into the JDK - typi
 moving a Swing app to Vaadin 24 on Java 17. So the floor is **Java 17 + Vaadin 24**, Vaadin 24's
 own floor.
 
-- **Bytecode.** The API and the SPI compile with `--release 17` since 2026-11-30; this runner too.
+- **Bytecode.** The API and the SPI compile with `--release 17`, against Vaadin 24
+  (`D_vaadin_floor`); this runner too.
 - **Tested on Vaadin 25 only** - agreed 2026-11-30. Vaadin 25 needs Java 21, so JDK 17 never runs
   in CI; the Java 17 claim rests on `--release 17` alone.
-- **`Q_compile_against_24`** - compile the published modules against the floor Vaadin
-  (`compileOnly` Vaadin 24.x) while the tests run on 25: catches a call to a 25-only API at compile
-  time, no test matrix. Cheap; not done yet.
 - **What could really differ on 24** is the API's, not the runner's: the `@PreserveOnRefresh`
   handling leans on `R_preserve_migration` (dialogs moved by `moveElementsFrom`). If 24 lacks it, a
   dialog's wait dies on F5 (`WaitDiedException`) - degraded, not hung. Worth one look at Flow 24's

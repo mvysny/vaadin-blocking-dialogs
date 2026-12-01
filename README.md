@@ -49,7 +49,8 @@ or Maven:
 </dependency>
 ```
 
-Your app brings its own Vaadin; the library doesn't pull one in.
+Your app brings its own Vaadin, 24 or newer; the library doesn't pull one in. It is compiled
+against Vaadin 24 and tested on 25.
 
 ## Requirements
 

@@ -229,6 +229,23 @@ marker already says where a claim came from, so the prose doesn't repeat it.
   in the client and is dropped as inert. **[verified 2026-12-01, Vaadin 25.3.7, Playwright 1.65.1's
   Chromium]**
 
+## R_confirm_dialog_close — `ConfirmDialog`: how each way of closing reaches the server, on Vaadin 24 and 25
+
+- Escape dispatches `cancel`, then sets `opened = false` - with the Cancel button shown or hidden,
+  unless `noCloseOnEsc`. Each button does the same with its own event; an outside click doesn't
+  close it. **[src, `@vaadin/confirm-dialog` 24.10.11 and 25.3.7]**
+- Flow's `CancelEvent`, `ConfirmEvent` and `RejectEvent` are `@DomEvent`s of those names. **[src,
+  Vaadin 24.10.15 and 25.3.7]**
+- Vaadin 25 syncs `opened` from the client - `isOpened()` is `@Synchronize("opened-changed")` - so
+  a click's `opened = false` arrives as an `mSync`, its change user-originated and handled ahead of
+  the click's own event (`R_rpc_dispatch`). **[src, Vaadin 25.3.7]**
+- Vaadin 24 doesn't sync it: the dialog's own `opened-changed` DOM listener, filtered to `false`,
+  calls `close()` after the click's event, so that change is not user-originated. **[src, Vaadin
+  24.10.15]**
+- `ConfirmDialog.ClosedEvent` - the `closed` DOM event, after the closing animation - is new in 25.
+  The auto-added dialog leaves the UI at `closed` on 25, at the server's `opened = false` on 24
+  (`OverlayAutoAddController`). **[src, Vaadin 24.10.15 and 25.3.7]**
+
 ## R_postponed_navigation — `BeforeLeaveEvent.postpone()`: its action works only once the observer has returned
 
 - `postpone()` only stores a new `ContinueNavigationAction` in the event;

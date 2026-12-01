@@ -12,7 +12,8 @@ dependencies {
     // on the API alone: it wraps each listener in UIFibers.runUntilPark, whichever the runner
     api(project(":vaadin-blocking-dialogs"))
 
-    // the app brings its own Vaadin; 25+, whose RpcInvocationHandler takes a Jackson JsonNode
+    // the app brings its own Vaadin; 25+, whose RpcInvocationHandler takes a Jackson JsonNode, so
+    // not the other published modules' Vaadin 24 floor
     compileOnly(libs.vaadin.core)
     compileOnly(libs.jakarta.servlet)
 }

@@ -6,6 +6,9 @@
 [versions]
 # Check the newest Vaadin version at https://github.com/vaadin/platform/tags
 vaadin = "25.3.7"
+# the oldest Vaadin the published modules support, which they compile against; tests run on `vaadin`.
+# The newest 24.x, from the same tags
+vaadin-floor = "24.10.15"
 # https://repo1.maven.org/maven2/org/slf4j/slf4j-api/
 slf4j = "2.0.20"
 
@@ -19,6 +22,7 @@ jakarta-servlet = "jakarta.servlet:jakarta.servlet-api:6.1.0"
 # @PermitAll and friends, which Vaadin's route security reads; `provided` in Vaadin too
 jakarta-annotation = "jakarta.annotation:jakarta.annotation-api:3.0.0"
 vaadin-core = { module = "com.vaadin:vaadin-core", version.ref = "vaadin" }
+vaadin-floor-core = { module = "com.vaadin:vaadin-core", version.ref = "vaadin-floor" }
 vaadin-dev = { module = "com.vaadin:vaadin-dev", version.ref = "vaadin" }
 vaadin-boot = "com.github.mvysny.vaadin-boot:vaadin-boot:13.8"
 # https://repo1.maven.org/maven2/org/junit/jupiter/junit-jupiter-engine/

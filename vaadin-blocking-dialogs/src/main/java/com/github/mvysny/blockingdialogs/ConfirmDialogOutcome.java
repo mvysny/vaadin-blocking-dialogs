@@ -24,8 +24,8 @@ public enum ConfirmDialogOutcome {
      */
     REJECT,
     /**
-     * The Cancel button or Escape - {@link ConfirmDialog.CancelEvent} - or the dialog closed without
-     * any of the three: {@link ConfirmDialog.ClosedEvent}.
+     * The Cancel button, or Escape even with that button hidden - {@link ConfirmDialog.CancelEvent} -
+     * or the app's own {@code dialog.close()} while it waits.
      */
     CANCEL
 }
