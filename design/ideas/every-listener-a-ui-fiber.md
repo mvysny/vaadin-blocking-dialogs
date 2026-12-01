@@ -44,7 +44,7 @@ their order, and `D_input_exclusion` holds.
   `blocking-dialogs-ui-fiber-N` threads, the inert-dropped double click too.
 - **Step B, 2026-12-01: the `runLater` wraps gone** from the demo's listeners, and with them
   `testapp-common` depends on the jar, so every app's demo has it. The Karibu tests click through
-  `DemoTesting.click`, `_click()` inside `runUntilPark` (`Q_karibu`). All 37 Karibu and 13 browser
+  `DemoTesting.click`, `_click()` inside `runUntilPark` (`browserless-testing-of-blocking-code.md`). All 37 Karibu and 13 browser
   tests pass; only "Two UI fibers at once" still calls `runLater`, for its inner UI fiber. A click
   helper's failure - Karibu refusing a disabled button - now reaches the `ErrorHandler`, failing the
   test only at its end.
@@ -88,7 +88,7 @@ their order, and `D_input_exclusion` holds.
   listener rather than the `ErrorHandler` - a dead wait's too, so it doesn't go on. SB-Emulators' epilogue
   (`D_run_until_park`) then misses the response that shows the dialog, unless it moves into
   `ui.beforeClientResponse`; and Karibu, wrapping nothing, still returns at the first park
-  (`Q_karibu`). `runLater` keeps its meaning.
+  (`browserless-testing-of-blocking-code.md`). `runLater` keeps its meaning.
 - **Every invocation pays for a UI fiber** - `Grid`'s `setRequestedRange`, an `EAGER` text field, a
   poll: a virtual thread under loom, a handoff to a pool thread under `platform-thread-runner.md`.
   It can't be lazy: a stack already running can't move into a UI fiber.
@@ -106,7 +106,7 @@ their order, and `D_input_exclusion` holds.
   `runLater` / `UIFibers.access`, and `checkInUIFiber`'s message still says so.
 - **Karibu**: `_click()` fires straight into the element's listeners (`R_rpc_dispatch`), so a test
   wraps nothing. The TCK tests the hook by feeding the handler a hand-made UIDL message; an app's
-  tests need a helper running `_click()` inside `runUntilPark` (`Q_karibu`).
+  tests need every Karibu action run inside `runUntilPark`: `browserless-testing-of-blocking-code.md`.
 
 ## Our own `UI.access()`
 
@@ -118,5 +118,4 @@ with an app's own UI subclass. Leaning: keep it explicit.
 
 ## Open questions
 
-- **`Q_karibu`** - where the `_click()`-inside-`runUntilPark` helper lives: the API's test fixtures,
-  or Karibu itself?
+None left here; Karibu's went to `browserless-testing-of-blocking-code.md`.
