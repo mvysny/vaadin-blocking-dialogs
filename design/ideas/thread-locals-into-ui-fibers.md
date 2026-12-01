@@ -51,8 +51,9 @@ to name it.
 
 ## The proposal
 
-A hook in the API, not a runner, so every runner carries the same (**One API, any runner**). The app
-registers it. Called on the thread that starts or wakes the UI fiber, it captures what to carry.
+A hook in the API, not a runner, so every runner carries the same (**One API, any runner**). Decided
+2026-12-01, and the app sets it through a static setter on `UIFibers`. Called on the thread that
+starts or wakes the UI fiber, it captures what to carry.
 On the UI fiber's thread, what it captured opens as an `AutoCloseable`, closed before the next park.
 Micrometer and OpenTelemetry already have that shape (`R_context_propagation_accessors`):
 
@@ -65,6 +66,16 @@ README shows those two. No dependency on context-propagation, and no picking it 
 classpath either: that's magic to save the app one line. With context-propagation, the Observation
 carries itself, and `RequestContextHolder`, `LocaleContextHolder` and the MDC each take one
 `registerThreadLocalAccessor` line.
+
+**How it's set.** A static setter on `UIFibers`, not `ServiceLoader`. The runner is an SPI, an
+implementation the classpath chooses. The hook is the app's configuration, so it belongs in the app's
+own code: `main()`, a `VaadinServiceInitListener`, or a Spring `@Bean` method. A setter takes a
+lambda: the one-liners below go straight in, along with their parameters (MDC keys, a factory with
+a key predicate) and any Spring beans the lambda captures. `D_spi_exactly_one`'s case against a setter
+was that the runner becomes ambiguous; changing a hook only affects later captures, and a value
+already captured restores itself. There is one hook, and `null` means carry nothing. An app that
+needs two (Micrometer plus a plain OpenTelemetry agent) combines them in its lambda. The cost: the
+hook is global for the class loader, so a test that sets it resets it afterwards.
 
 **When.** `D_request_in_ui_fiber`'s reasoning settles it: capture at every wake, from the waker, and
 keep nothing between wakes. These thread-locals point at the waker's request or span, so keeping the
@@ -87,8 +98,4 @@ gone after a background thread that has none wakes the UI fiber.
 
 ## Open questions
 
-- **`Q_context_propagation`**: leaning towards the hook above, registered by the app. Still open:
-  where it's registered - a static on `UIFibers`, `ServiceLoader` as the runner is
-  (`D_spi_exactly_one`), or a `VaadinService` attribute that a `VaadinServiceInitListener` sets. Also
-  open: whether several hooks compose (Micrometer plus a plain OpenTelemetry agent), or the app
-  combines them into one.
+None left; ready to build.
