@@ -143,6 +143,11 @@ The same under every runner:
 - **A waiting UI fiber does not survive session serialization.** A parked thread can't be serialized,
   so a session with an open blocking dialog loses that dialog's wait under session persistence or
   replication.
+- **What a servlet filter puts in a thread-local isn't there.** A UI fiber runs during the request
+  but on a thread of its own, as a background thread's `ui.access()` does, so Spring's
+  `RequestContextHolder` - and with it `@SessionScope` and `@RequestScope` beans - the logging MDC
+  and a tracing span stay behind on the request thread. Vaadin's own request is carried over, and
+  Spring Security's login works under Vaadin Spring, which reads it from the session.
 
 ## Running the demo
 

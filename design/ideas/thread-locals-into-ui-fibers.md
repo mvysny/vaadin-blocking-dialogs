@@ -19,11 +19,11 @@ copes through Vaadin Spring's session-backed strategy (`R_access_task_no_request
 - Tracing contexts: the UI fiber's database calls outside the request's span.
 
 Every UI fiber has it today, and so has every `ui.access()` from a background thread in plain
-Vaadin; `every-listener-a-ui-fiber.md` would make it every listener's. The README's Limits doesn't
-say so yet. Split off that idea 2026-12-01.
+Vaadin; `every-listener-a-ui-fiber.md` would make it every listener's. README's Limits says so.
+Split off that idea 2026-12-01.
 
-Graduates if built: the why to a `D_`, the hook to doc comments, what an app gets to README. Rejected:
-a line in README's Limits.
+Graduates if built: the why to a `D_`, the hook to doc comments, README's Limits line rewritten to
+what is carried over. Rejected: README's Limits line stays as it is.
 
 ## The proposal
 
@@ -35,8 +35,8 @@ the API, not a runner, so every runner carries the same (**One API, any runner**
 
 - **`Q_context_propagation`** - who says what to capture: a capture-and-restore hook in the API that
   the app registers, Micrometer's `context-propagation` library (`ContextSnapshot` and its
-  `ThreadLocalAccessor`s, which may already cover Spring's and the MDC - unverified), or nobody, the
-  app told so in README's Limits?
+  `ThreadLocalAccessor`s, which may already cover Spring's and the MDC - unverified), or nobody, as
+  README's Limits says today?
 - **`Q_snapshot_when`** - at the start only, or at every wake, as the request? A background thread
   waking the UI fiber - a job's result - has none of the request's to give: keep the last snapshot,
   or none, as an access task sees none?
