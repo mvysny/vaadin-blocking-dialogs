@@ -105,8 +105,9 @@ their order, and `D_input_exclusion` holds.
   a background thread's `ui.access`, attach and detach fired outside a listener. They keep calling
   `runLater` / `UIFibers.access`, and `checkInUIFiber`'s message still says so.
 - **Karibu**: `_click()` fires straight into the element's listeners (`R_rpc_dispatch`), so a test
-  wraps nothing. The TCK tests the hook by feeding the handler a hand-made UIDL message; an app's
-  tests need every Karibu action run inside `runUntilPark`: `browserless-testing-of-blocking-code.md`.
+  wraps nothing. The TCK tests the hook by sending it UIDL requests (`BlockingListenersTests`); an
+  app's tests need every Karibu action run inside `runUntilPark`:
+  `browserless-testing-of-blocking-code.md`.
 
 ## Our own `UI.access()`
 
@@ -120,10 +121,13 @@ with an app's own UI subclass. Leaning: keep it explicit.
 
 The mechanism is proven (the prototype above); left, in this order:
 
-1. **Test `mSync`** - the two-step wrapping. The demo has no value-change listener: give it one that
-   blocks, in the browser and in Karibu.
-2. **Test the hook itself, per runner** - the TCK feeding the handler hand-made invocations; the
-   `WEBSOCKET` refusal, which has never thrown.
+1. ~~**Test `mSync`**~~ - done 2026-12-01: Edge cases' "Auto-save" checkbox asks before turning
+   off, its value a property sync; a browser test and two Karibu ones (`DemoTesting.setValue`). The
+   browser test fails with the `mSync` branch unwrapped.
+2. ~~**Test the hook itself, per runner**~~ - done 2026-12-01: the TCK's `BlockingListenersTests`
+   sends UIDL requests through the service's request handlers - an event, a parking one, two
+   property syncs in one request, values applied first and each change event its own UI fiber - and
+   fires a `UIInitEvent` at a `WEBSOCKET` UI.
 3. **Decide `RpcInvocationFailedEvent`**: a listener's failure reaches the `ErrorHandler`, but the
    event never fires and the `ErrorEvent` lacks the `StateNode`. The hook reporting it, or a limit.
 4. **Decide Vaadin 24**: the jar needs 25+ (`RpcInvocationHandler` takes Jackson 3's `JsonNode`

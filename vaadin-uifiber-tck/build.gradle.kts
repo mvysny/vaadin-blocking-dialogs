@@ -19,6 +19,8 @@ dependencies {
     // drives the runner through the API, as an app does, and directly through the SPI
     api(project(":vaadin-blocking-dialogs"))
     api(project(":vaadin-uifiber-spi"))
+    // and the hook running every listener in a UI fiber, which BlockingListenersTests feeds requests
+    implementation(project(":vaadin-blocking-listeners"))
     api(libs.vaadin.core)
     api(libs.karibu.testing)
     api(libs.junit)

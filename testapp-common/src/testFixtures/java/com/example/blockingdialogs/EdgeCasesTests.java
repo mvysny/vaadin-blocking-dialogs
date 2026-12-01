@@ -10,6 +10,7 @@ import com.github.mvysny.kaributesting.v10.MockBrowser;
 import com.github.mvysny.kaributesting.v10.MockVaadin;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.checkbox.Checkbox;
 import com.vaadin.flow.component.dialog.Dialog;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,12 +22,14 @@ import static com.example.blockingdialogs.DemoTesting.click;
 import static com.example.blockingdialogs.DemoTesting.clickButton;
 import static com.example.blockingdialogs.DemoTesting.confirmDialog;
 import static com.example.blockingdialogs.DemoTesting.expectFiberLog;
+import static com.example.blockingdialogs.DemoTesting.setValue;
 import static com.example.blockingdialogs.DemoTesting.takeErrors;
 import static com.github.mvysny.kaributesting.v10.LocatorJ.*;
 import static com.github.mvysny.kaributesting.v10.NotificationsKt.expectNotifications;
 import static com.github.mvysny.kaributesting.v10.pro.ConfirmDialogKt._fireCancel;
 import static com.github.mvysny.kaributesting.v10.pro.ConfirmDialogKt._fireConfirm;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -120,6 +123,28 @@ public abstract class EdgeCasesTests {
         _fireConfirm(confirmDialog("Saved once"));
         expectFiberLog("Double-click: a click started a UI fiber");
         assertTrue(save.isEnabled(), "re-enabled once the UI fiber ended");
+    }
+
+    @Test
+    public void untickingAutoSaveAsks() {
+        final Checkbox autoSave = autoSave();
+        setValue(autoSave, false);
+        _fireConfirm(confirmDialog("Turn off auto-save?"));
+        expectFiberLog("Auto-save: turned off");
+        assertFalse(autoSave.getValue());
+    }
+
+    @Test
+    public void noKeepsAutoSaveOn() {
+        final Checkbox autoSave = autoSave();
+        setValue(autoSave, false);
+        _fireCancel(confirmDialog("Turn off auto-save?"));
+        expectFiberLog("Auto-save: kept on");
+        assertTrue(autoSave.getValue());
+    }
+
+    private static Checkbox autoSave() {
+        return _get(Checkbox.class, spec -> spec.withLabel("Auto-save"));
     }
 
     private static Dialog escapeDialog() {

@@ -121,4 +121,8 @@ public abstract class UIFiberRunnerTck {
     @Nested
     public class CurrentRequest extends CurrentRequestTests {
     }
+
+    @Nested
+    public class Listeners extends BlockingListenersTests {
+    }
 }

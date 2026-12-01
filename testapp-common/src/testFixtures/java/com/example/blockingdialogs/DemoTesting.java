@@ -9,6 +9,7 @@ package com.example.blockingdialogs;
 import com.github.mvysny.blockingdialogs.UIFibers;
 import com.github.mvysny.kaributesting.v10.MockVaadin;
 import com.vaadin.flow.component.Component;
+import com.vaadin.flow.component.HasValue;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.html.ListItem;
@@ -24,6 +25,7 @@ import java.util.function.Supplier;
 import static com.github.mvysny.kaributesting.v10.LocatorJ._click;
 import static com.github.mvysny.kaributesting.v10.LocatorJ._find;
 import static com.github.mvysny.kaributesting.v10.LocatorJ._get;
+import static com.github.mvysny.kaributesting.v10.LocatorJ._setValue;
 import static com.github.mvysny.kaributesting.v10.pro.ConfirmDialogKt._getText;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -84,6 +86,13 @@ public final class DemoTesting {
      */
     public static void click(Button button) {
         UIFibers.runUntilPark(() -> _click(button));
+    }
+
+    /**
+     * Sets {@code field}'s value as the user would, in a UI fiber, as {@link #click} clicks.
+     */
+    public static <V> void setValue(HasValue<?, V> field, V value) {
+        UIFibers.runUntilPark(() -> _setValue(field, value));
     }
 
     /**

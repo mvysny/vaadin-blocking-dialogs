@@ -22,6 +22,7 @@ import org.vaadin.addons.dramafinder.AbstractBasePlaywrightIT;
 import org.vaadin.addons.dramafinder.ClientSideErrors;
 import org.vaadin.addons.dramafinder.RouteNavigation;
 import org.vaadin.addons.dramafinder.element.ButtonElement;
+import org.vaadin.addons.dramafinder.element.CheckboxElement;
 import org.vaadin.addons.dramafinder.element.ConfirmDialogElement;
 import org.vaadin.addons.dramafinder.element.DialogElement;
 import org.vaadin.addons.dramafinder.element.NotificationElement;
@@ -229,6 +230,21 @@ public abstract class BrowserDemoTest extends AbstractBasePlaywrightIT {
         confirmDialog(page, "Saved once: the second click was dropped.").confirm();
         expectFiberLog("Double-click: a click started a UI fiber");
         save.assertEnabled();
+    }
+
+    @Test
+    public void aValueChangeListenerAsksToo() {
+        // a property sync: the value applied first, its change event then run in a UI fiber
+        navigate(EdgeCasesView.class);
+        final CheckboxElement autoSave = CheckboxElement.getByLabel(page, "Auto-save");
+        autoSave.uncheck();
+        confirmDialog(page, "Turn off auto-save?").cancel();
+        expectFiberLog("Auto-save: kept on");
+        autoSave.assertChecked();
+        autoSave.uncheck();
+        confirmDialog(page, "Turn off auto-save?").confirm();
+        expectFiberLog("Auto-save: kept on", "Auto-save: turned off");
+        autoSave.assertNotChecked();
     }
 
     @Test

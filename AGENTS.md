@@ -43,7 +43,7 @@ Every fact lives in exactly one of these; the others link to it.
 - `vaadin-blocking-listeners` — opt-in, on the API alone: runs every listener in a UI fiber, the jar on the classpath the switch; Vaadin 25+; not yet published.
 - `vaadin-uifiber-spi` — `UIFiberRunnerSpi`, what a runner implements and no app calls; published. See `D_spi_split`.
 - `vaadin-uifiber-loom` — the virtual-thread runner, on the SPI alone, ported from `../vaadin-loom`; published. Its test fixtures (`MockVirtualThreadAwareServlet`) are not.
-- `vaadin-uifiber-tck` — the tests every runner passes, the SPI's contract and the API's promises: `UIFiberRunnerTck`, which each runner's tests extend once (`LoomTckTest`); never published. See `D_demo_per_runner`.
+- `vaadin-uifiber-tck` — the tests every runner passes, the SPI's contract, the API's promises and `vaadin-blocking-listeners`' hook: `UIFiberRunnerTck`, which each runner's tests extend once (`LoomTckTest`); never published. See `D_demo_per_runner`.
 - `testapp-common` — the demo's routes and components on the API and `vaadin-blocking-listeners`, its listeners blocking as written, and in its test fixtures `DemoTest`, every demo test, and `BrowserDemoTest`, the few that need a browser; never published. See `D_demo_per_runner`.
 - `testapp-loom` — the demo as a Vaadin Boot app on the loom runner: `Main`, its servlet, `LoomDemoTest extends DemoTest` and `LoomBrowserTest extends BrowserDemoTest`; one app per runner since a classpath holds one (`D_spi_exactly_one`); never published.
 

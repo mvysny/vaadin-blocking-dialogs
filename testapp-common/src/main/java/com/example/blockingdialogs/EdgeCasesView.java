@@ -10,6 +10,7 @@ import com.github.mvysny.blockingdialogs.BlockingDialogs;
 import com.github.mvysny.blockingdialogs.UIFibers;
 import com.github.mvysny.blockingdialogs.WaitDiedException;
 import com.vaadin.flow.component.button.Button;
+import com.vaadin.flow.component.checkbox.Checkbox;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.html.H2;
 import com.vaadin.flow.component.html.H3;
@@ -53,7 +54,8 @@ public class EdgeCasesView extends VerticalLayout {
                 new Button("Throw after the dialog", e -> throwAfterDialog()),
                 new Button("Two UI fibers at once", e -> twoUIFibers()),
                 new Button("Which thread?", e -> whichThread()),
-                doubleClick);
+                doubleClick,
+                autoSave());
         buttons.setFlexWrap(FlexLayout.FlexWrap.WRAP);
         buttons.getStyle().set("gap", "var(--lumo-space-s)");
         add(buttons);
@@ -62,8 +64,29 @@ public class EdgeCasesView extends VerticalLayout {
                         + " F5 page shows the other way.",
                 "Close the tab with a dialog open, from a second tab: the log shows its finally ran.",
                 "Throw after the dialog: the exception reaches the session's ErrorHandler.",
-                "Double-click Save: one dialog, one log line."));
+                "Double-click Save: one dialog, one log line.",
+                "Untick Auto-save: a value change listener asks too; No ticks it again."));
         add(new H3("What the UI fibers did"), new FiberLogList());
+    }
+
+    /**
+     * A value change listener that blocks: the value arrives as a property sync, whose change event
+     * the hook runs in a UI fiber of its own.
+     */
+    private Checkbox autoSave() {
+        final Checkbox autoSave = new Checkbox("Auto-save", true);
+        autoSave.addValueChangeListener(e -> {
+            if (!e.isFromClient() || e.getValue()) {
+                return;
+            }
+            if (Dialogs.confirm("Turn off auto-save?")) {
+                log.add("Auto-save: turned off");
+            } else {
+                autoSave.setValue(true);
+                log.add("Auto-save: kept on");
+            }
+        });
+        return autoSave;
     }
 
     private void escapeUnanswered() {
