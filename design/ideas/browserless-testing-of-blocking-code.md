@@ -15,7 +15,7 @@ Karibu's `clientRoundtrip()` drains it.
 `MockVaadin.runAsClientInvocation` runs the test's own calls into the app the same way. The demo
 installs it in `DemoTest`; no hand wraps are left. Karibu stays unaware of blocking dialogs.
 
-To graduate: answer `Q_karibu_install`; the how-to to README beside the listeners jar's own section
+To graduate: the how-to to README beside the listeners jar's own section
 (`every-listener-a-ui-fiber.md`'s step 7), the why to a `D_`; then delete this file.
 
 ## What a project writes
@@ -87,8 +87,11 @@ The design is Karibu's, in its own `design/decisions.md`; what the demo and a pr
 Without it production runs no listener in a UI fiber, so a project installing `runUntilPark` anyway
 gets Karibu tests more lenient than production: a listener blocking without `runLater` passes.
 
+Decided 2026-12-01: the app writes the `runUntilPark` lambda itself, and README shows it in the
+listeners jar's section, saying "only with the listeners jar". Not a method of the listeners jar,
+which would make the line fail to compile without the jar: an app may not test with Karibu at all,
+and the jar would gain an API that only Karibu tests call.
+
 ## Open questions
 
-- **`Q_karibu_install`** - what a project installs: the `runUntilPark` lambda, README saying "only
-  with the listeners jar"; or a method the listeners jar owns, so that the line doesn't compile
-  without the jar.
+None left.
