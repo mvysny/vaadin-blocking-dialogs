@@ -59,6 +59,10 @@ of every listener in the app, so it is opt-in: a jar of its own, on the API alon
     postponement, and the navigation goes on - `action = event.postpone(); if (confirm(..))
     action.proceed(); else action.cancel();` leaves the page on No (Karibu, 2026-12-01). Flow
     expects an observer to return before the user answers; a blocking one is ours to bridge.
+    Flow knows: vaadin/flow#21472, `event.postpone().cancel()` in the observer, where the
+    maintainers lean to a new `event.cancel()` (also #10095); our use case commented there
+    2026-12-01. Until a release has it, the fallback: `if (!confirm(..)) event.postpone();`, the
+    hook cancelling a navigation whose UI fiber parked and that ended postponed.
 
   Both are the hook's own: without it no client-router navigation runs in a UI fiber. Today's
   blocking observer - a `ui.navigate()` from a wrapped listener - has no router waiting, and a No's
