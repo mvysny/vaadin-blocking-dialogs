@@ -237,23 +237,60 @@ public abstract class UIFibersTests {
         }
 
         @Test
-        public void exceptionsGoToTheErrorHandlerInlineToo() {
-            final RuntimeException outside = new RuntimeException("outside a UI fiber");
+        public void exceptionsGoToTheErrorHandler() {
+            final RuntimeException boom = new RuntimeException("outside a UI fiber");
             UIFibers.runUntilPark(() -> {
-                throw outside;
+                throw boom;
             });
-            assertEquals(List.of(outside), errors);
+            assertEquals(List.of(boom), errors);
+        }
 
-            final RuntimeException inside = new RuntimeException("inside a UI fiber");
+        /**
+         * As from a method call: the caller catches it, or it escapes the calling UI fiber, whose
+         * runner hands it to the {@code ErrorHandler}.
+         */
+        @Test
+        public void insideAUIFiberExceptionsGoToTheCaller() {
+            final RuntimeException uncaught = new RuntimeException("uncaught");
             UIFibers.runLater(() -> {
+                try {
+                    UIFibers.runUntilPark(() -> {
+                        throw new RuntimeException("caught");
+                    });
+                } catch (RuntimeException e) {
+                    log.add("A caught " + e.getMessage());
+                }
                 UIFibers.runUntilPark(() -> {
-                    throw inside;
+                    throw uncaught;
                 });
                 log.add("A goes on");
             });
             MockVaadin.clientRoundtrip(true);
-            assertEquals(List.of(outside, inside), errors);
-            assertEquals(List.of("A goes on"), log);
+            assertEquals(List.of("A caught caught"), log);
+            assertEquals(List.of(uncaught), errors);
+        }
+
+        /**
+         * The caller must not go on as if {@code body} had finished, with the UI it waited on gone.
+         */
+        @Test
+        public void insideAUIFiberADeadWaitEndsTheCallerQuietly() {
+            final Div anchor = new Div();
+            _get(TestViews.StartView.class).add(anchor);
+            UIFibers.runLater(() -> {
+                try {
+                    UIFibers.runUntilPark(() -> UIFibers.parkAndAwait(anchor, new CompletableFuture<>()));
+                    log.add("A goes on");
+                } finally {
+                    log.add("A's finally");
+                }
+            });
+            MockVaadin.clientRoundtrip();
+            anchor.removeFromParent();  // the wait dies
+            MockVaadin.clientRoundtrip(true);
+            MockVaadin.clientRoundtrip(true);
+            assertEquals(List.of("A's finally"), log);
+            assertEquals(List.of(), errors);
         }
 
         /**
@@ -270,7 +307,7 @@ public abstract class UIFibersTests {
                 log.add("A goes on");
             });
             MockVaadin.clientRoundtrip(true);
-            assertEquals(List.of("A goes on"), log);
+            assertEquals(List.of(), log);
         }
     }
 

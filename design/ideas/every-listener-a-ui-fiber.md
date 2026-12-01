@@ -73,7 +73,8 @@ their order, and `D_input_exclusion` holds.
     selection code is parked mid-event.
 - **An explicit `runUntilPark` takes its inline branch.** A listener now runs in a UI fiber, so
   `runUntilPark(body)` there runs `body` inline to its end, as its javadoc promises: the listener's
-  next line runs once the user answers, not at the first park. SB-Emulators' epilogue
+  next line runs once the user answers, not at the first park, and `body`'s exceptions reach the
+  listener rather than the `ErrorHandler` - a dead wait's too, so it doesn't go on. SB-Emulators' epilogue
   (`D_run_until_park`) then misses the response that shows the dialog, unless it moves into
   `ui.beforeClientResponse`; and Karibu, wrapping nothing, still returns at the first park
   (`Q_karibu`). `runLater` keeps its meaning.

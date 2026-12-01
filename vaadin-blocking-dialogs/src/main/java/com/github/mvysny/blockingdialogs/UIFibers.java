@@ -120,20 +120,22 @@ public final class UIFibers {
      * No other request of the session runs before this returns.
      * <p>
      * <b>Inside a UI fiber it runs {@code body} inline to its end</b>, starting no UI fiber: a park in
-     * {@code body} parks the calling UI fiber. That is what a caller wants anyway, {@code body} run
-     * through with its dialogs; returning at the first park is only what a listener's thread must do,
-     * so that its response can carry the dialog.
+     * {@code body} parks the calling UI fiber, and what {@code body} throws - a dead wait's
+     * {@link WaitDiedException} included - goes to the caller, as from any method call. That is what a
+     * caller wants anyway, {@code body} run through with its dialogs; returning at the first park is
+     * only what a listener's thread must do, so that its response can carry the dialog.
      *
-     * @apiNote The exceptions go to the {@link ErrorHandler} as for {@link #runLater}, never to the
-     * caller, inline too. A UI fiber that {@code body} wakes - a dialog's OK click - resumes in the
-     * session's next drain of access tasks, not before this returns, as it would from any listener.
+     * @apiNote Outside a UI fiber the exceptions go to the {@link ErrorHandler} as for {@link #runLater},
+     * never to the caller: what runs after the first park has no caller left. A UI fiber that
+     * {@code body} wakes - a dialog's OK click - resumes in the session's next drain of access tasks,
+     * not before this returns, as it would from any listener.
      * @throws IllegalStateException as {@link #runLater} does.
      */
     public static void runUntilPark(Runnable body) {
         final UI ui = checkLockedUI();
         if (isInUIFiber()) {
             inline(ui, () -> {
-                runReportingErrors(body);
+                body.run();
                 return null;
             });
         } else {

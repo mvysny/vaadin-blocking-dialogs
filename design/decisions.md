@@ -107,9 +107,9 @@ thread, elsewhere queues as an access task, late but locked, and the runner thro
 the request thread itself, released at each park: the answering click would wait in the browser for
 the parked request's response (`R_async_push_no_response`), the call could return only at the
 fiber's end, and under Karibu no thread is left to click OK. Why exceptions go to the
-`ErrorHandler`, inline too, where `UI.accessSynchronously`'s inline path throws to the caller: the
-later segments have no caller to throw to, and a UI fiber behaves the same wherever it was started
-from. Why not settle the UI fibers it woke before returning: `D_wake_is_access_task`. Why no API
+`ErrorHandler`, not the caller: the segments after the first park have no caller left. Inline there
+always is one, so there they go to it, as from `UI.accessSynchronously`'s inline path; reported
+instead, a dead wait would let the caller go on as if `body` had finished. Why not settle the UI fibers it woke before returning: `D_wake_is_access_task`. Why no API
 hook before every park for such an epilogue: Vaadin's `ui.beforeClientResponse(...)` already runs
 before every UIDL, a push's included (`R_unlock_pushes`), and also sees state changed outside any UI fiber.
 
