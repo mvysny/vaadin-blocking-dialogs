@@ -272,3 +272,32 @@ marker already says where a claim came from, so the prose doesn't repeat it.
 - A UIDL response is written after the handler's `session.unlock()`
   (`isReadAndWriteOutsideSessionLock()`), so it is still uncommitted while that unlock drains the
   access tasks. **[src, Vaadin 25.3.7]**
+
+## R_context_propagation_accessors — Micrometer's context-propagation: which thread-locals have an accessor, and which register themselves
+
+- `ContextRegistry.getInstance()` registers every `ThreadLocalAccessor` that `ServiceLoader` finds;
+  the app adds any other with `registerThreadLocalAccessor(accessor)`. **[src, context-propagation
+  main after 1.2.1]**
+- `ContextSnapshotFactory.builder().build().captureAll()` reads every registered accessor on the
+  calling thread; the snapshot's `setThreadLocals()` sets them on another and returns a `Scope`, an
+  `AutoCloseable`. The static `ContextSnapshot.captureAll()` is deprecated. **[src]**
+- Closing that `Scope` puts back each value it replaced, or removes the key if there was none.
+  **[docs, `ContextSnapshot.Scope`'s javadoc]**
+- Two accessors register themselves through a `META-INF/services` file: Micrometer's
+  `ObservationThreadLocalAccessor`, the current `Observation` **[src, micrometer-observation
+  1.18.0]**, and Spring Security's `SecurityContextHolderThreadLocalAccessor` **[src,
+  spring-security-core 7.2.0]**.
+- Spring's own don't: spring-web's `RequestAttributesThreadLocalAccessor` (since 6.2), for
+  `RequestContextHolder`, and spring-context's `LocaleContextThreadLocalAccessor`, for
+  `LocaleContextHolder`, have no services file. **[src, Spring 7.1.0]**
+- Nor does Spring Boot register them: no class in Boot 4.2.0's `spring-boot`,
+  `spring-boot-autoconfigure`, `spring-boot-webmvc` or `spring-boot-servlet` names either one. Its
+  Micrometer modules weren't checked. **[src, Spring Boot 4.2.0]**
+- `RequestAttributesThreadLocalAccessor.getValue()` wraps the request in
+  `SnapshotServletRequestAttributes`, which copies the request's attributes when it is captured. A
+  request-scope read falls back to that copy once the request is no longer active, as it isn't in
+  async handling after the first dispatch exits. **[src, spring-web 7.1.0]**
+- The MDC's `Slf4jThreadLocalAccessor(String... keys)` (since 1.1.1) carries the named MDC keys, or
+  the whole MDC if no key is named. It has no no-arg constructor, so `ServiceLoader` can't create it
+  and the app has to register it. Its javadoc says to use it only when no other accessor touches the
+  MDC or those keys. **[src, context-propagation main after 1.2.1]**

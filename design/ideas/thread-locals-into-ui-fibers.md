@@ -14,29 +14,81 @@ Vaadin's own request and response are carried over (`D_request_in_ui_fiber`), an
 copes through Vaadin Spring's session-backed strategy (`R_access_task_no_request`). The rest isn't:
 
 - Spring's `RequestContextHolder`, which `@SessionScope` and `@RequestScope` bean proxies read: "No
-  thread-bound request found".
+  thread-bound request found". `LocaleContextHolder` likewise.
 - The logging MDC: a filter's user or request id missing from the UI fiber's log lines.
 - Tracing contexts: the UI fiber's database calls outside the request's span.
 
 Every UI fiber has it today, and so has every `ui.access()` from a background thread in plain
 Vaadin; `every-listener-a-ui-fiber.md` would make it every listener's. README's Limits says so.
-Split off that idea 2026-12-01.
+Split off that idea 2026-12-01, evaluated the same day.
 
 Graduates if built: the why to a `D_`, the hook to doc comments, README's Limits line rewritten to
-what is carried over. Rejected: README's Limits line stays as it is.
+what is carried over and how an app registers it. Rejected: README's Limits line stays as it is.
+
+## Why build it
+
+For `UIFibers` alone, carrying nothing is defensible: plain `ui.access()` has the same gap, and only
+the code after a `confirm()` loses what the filters set. It isn't defensible for
+`vaadin-blocking-listeners`: there every listener loses the MDC and the trace, and an app sees that
+in its production logs as soon as it adds the jar. So build it before that module is published.
+`@SessionScope` and `@RequestScope` are the weakest reason: Vaadin apps mostly use
+`@VaadinSessionScope` and `@UIScope`, which read Vaadin's current instances, already carried over.
+
+## Why the app must name what to carry
+
+The servlet API stores per-request data in request attributes, and the data mostly lives there
+already: a `@RequestScope` bean is a request attribute, a `@SessionScope` one a session attribute.
+The thread-local only points at the current request, for code deep in the stack that has no
+request parameter, as Vaadin's own `VaadinRequest.getCurrent()` does. Async servlets have the same
+gap: a request continued on another thread brings none of the app's thread-locals. The ecosystem
+answered that with propagation libraries, not by giving up thread-locals.
+
+Each filter can set its own, and nothing lists a thread's thread-locals. Copying the request
+thread's whole `ThreadLocalMap` by reflection (loom's `--add-opens` already allows it) would also
+copy state that belongs to that one thread: a `ReentrantReadWriteLock`'s per-thread hold counts, a
+JDBC connection bound to its transaction, the container's own. So whoever owns a thread-local has
+to name it.
 
 ## The proposal
 
-Snapshot the thread-locals on the thread that starts or wakes the UI fiber, restore them around
-the segment that follows, clear them after - as `D_request_in_ui_fiber` does for the request. In
-the API, not a runner, so every runner carries the same (**One API, any runner**).
+A hook in the API, not a runner, so every runner carries the same (**One API, any runner**). The app
+registers it. Called on the thread that starts or wakes the UI fiber, it captures what to carry.
+On the UI fiber's thread, what it captured opens as an `AutoCloseable`, closed before the next park.
+Micrometer and OpenTelemetry already have that shape (`R_context_propagation_accessors`):
+
+```java
+() -> { ContextSnapshot s = factory.captureAll(); return s::setThreadLocals; }  // Micrometer
+() -> { Context c = Context.current(); return c::makeCurrent; }                  // OpenTelemetry
+```
+
+README shows those two. No dependency on context-propagation, and no picking it up when it's on the
+classpath either: that's magic to save the app one line. With context-propagation, the Observation
+carries itself, and `RequestContextHolder`, `LocaleContextHolder` and the MDC each take one
+`registerThreadLocalAccessor` line.
+
+**When.** `D_request_in_ui_fiber`'s reasoning settles it: capture at every wake, from the waker, and
+keep nothing between wakes. These thread-locals point at the waker's request or span, so keeping the
+last snapshot keeps a request the container has recycled. A background thread that wakes the UI
+fiber passes on what it has itself, such as a job's span or its MDC, just as an access task sees no
+request. The segment runs inside the waker's request, before its filters' `finally`, so whatever is
+restored is still live. That makes the copy Spring's accessor takes for async handling unnecessary.
+
+**Where.** At the request's own sites, alongside `CurrentRequest`: it is captured when the UI fiber
+starts (`UIFibers.asUIFiber`) and by the waker (`WakeUp`), bound after a park, and cleared before
+one (`UIFibers.awaitAnchored`).
+
+**The cost.** A carried value is the waker's, one segment at a time. A value the UI fiber sets
+itself for a carried key doesn't survive a dialog. A scope the UI fiber opens around a `confirm()`,
+as in `try (var s = span.makeCurrent()) { confirm(); }`, interleaves wrongly with the per-segment
+scopes.
+
+**Test.** In the TCK: a thread-local set on the request thread is seen after `confirm()`, and is
+gone after a background thread that has none wakes the UI fiber.
 
 ## Open questions
 
-- **`Q_context_propagation`** - who says what to capture: a capture-and-restore hook in the API that
-  the app registers, Micrometer's `context-propagation` library (`ContextSnapshot` and its
-  `ThreadLocalAccessor`s, which may already cover Spring's and the MDC - unverified), or nobody, as
-  README's Limits says today?
-- **`Q_snapshot_when`** - at the start only, or at every wake, as the request? A background thread
-  waking the UI fiber - a job's result - has none of the request's to give: keep the last snapshot,
-  or none, as an access task sees none?
+- **`Q_context_propagation`**: leaning towards the hook above, registered by the app. Still open:
+  where it's registered - a static on `UIFibers`, `ServiceLoader` as the runner is
+  (`D_spi_exactly_one`), or a `VaadinService` attribute that a `VaadinServiceInitListener` sets. Also
+  open: whether several hooks compose (Micrometer plus a plain OpenTelemetry agent), or the app
+  combines them into one.
