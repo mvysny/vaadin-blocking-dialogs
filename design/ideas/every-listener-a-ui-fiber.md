@@ -116,6 +116,31 @@ Vaadin delivers through `ui.access()` (`R_rpc_dispatch`); but it also turns ever
 a UI fiber, returns a `Future` done once the UI fiber is queued unless reimplemented, and clashes
 with an app's own UI subclass. Leaning: keep it explicit.
 
+## To graduate
+
+The mechanism is proven (the prototype above); left, in this order:
+
+1. **Test `mSync`** - the two-step wrapping. The demo has no value-change listener: give it one that
+   blocks, in the browser and in Karibu.
+2. **Test the hook itself, per runner** - the TCK feeding the handler hand-made invocations; the
+   `WEBSOCKET` refusal, which has never thrown.
+3. **Decide `RpcInvocationFailedEvent`**: a listener's failure reaches the `ErrorHandler`, but the
+   event never fires and the `ErrorEvent` lacks the `StateNode`. The hook reporting it, or a limit.
+4. **Decide Vaadin 24**: the jar needs 25+ (`RpcInvocationHandler` takes Jackson 3's `JsonNode`
+   since 25.0), the API 24+. README says 25+, or a 24 variant.
+5. **Publish**: `configureMavenCentral`; AGENTS.md's package convention gains
+   `com.github.mvysny.blockingdialogs.listeners`, its module line loses "not yet published".
+6. **A `D_`**: why the RPC dispatch, `runUntilPark` not `runLater`, an opt-in jar, `WEBSOCKET`
+   refused, the router paused; why not our own `UI.access()`.
+7. **README**: the jar, "listeners block as written"; Vaadin 25+, no pure `WEBSOCKET`; the limits
+   that stay - what isn't RPC still calls `runLater` / `UIFibers.access`, an explicit `runUntilPark`
+   runs inline, a UI fiber per invocation, a park without a modal leaves a component's event
+   half-done, Karibu until `browserless-testing-of-blocking-code.md` lands.
+8. **APPROACHES.md**: the hook as one more way to block a listener.
+
+Then delete this file. Not blockers, documented limits: the thread-locals and Karibu (ideas of their
+own), SB-Emulators' epilogue, the per-invocation cost.
+
 ## Open questions
 
 None left here; Karibu's went to `browserless-testing-of-blocking-code.md`.
