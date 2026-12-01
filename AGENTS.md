@@ -41,7 +41,7 @@ Every fact lives in exactly one of these; the others link to it.
 ## Module map
 
 - `vaadin-blocking-dialogs` — the runner-neutral API app code is written against, built on the SPI; Vaadin 24+; published.
-- `vaadin-blocking-listeners` — opt-in, on the API alone: runs every listener in a UI fiber, the jar on the classpath the switch; Vaadin 25+, refusing 24 at startup; not yet published.
+- `vaadin-blocking-listeners` — opt-in, on the API alone: runs every listener in a UI fiber, the jar on the classpath the switch; Vaadin 25+, refusing 24 at startup; published.
 - `vaadin-uifiber-spi` — `UIFiberRunnerSpi`, what a runner implements and no app calls; published. See `D_spi_split`.
 - `vaadin-uifiber-loom` — the virtual-thread runner, on the SPI alone, ported from `../vaadin-loom`; published. Its test fixtures (`MockVirtualThreadAwareServlet`) are not.
 - `vaadin-uifiber-tck` — the tests every runner passes, the SPI's contract, the API's promises and `vaadin-blocking-listeners`' hook: `UIFiberRunnerTck`, which each runner's tests extend once (`LoomTckTest`); never published. See `D_demo_per_runner`.
@@ -55,7 +55,7 @@ Every fact lives in exactly one of these; the others link to it.
 - **Tests: JUnit Jupiter + Karibu-Testing through the Java `LocatorJ` API**, in-JVM without a browser; no mocking library. A real browser - DramaFinder over Playwright, `BrowserDemoTest` - only for what crosses the wire, which Karibu can't see: push, the client's request in flight, the RPC path (`R_rpc_dispatch`).
 - **Nullability is JSpecify: every package is `@NullMarked`** in its `package-info.java`, so only `@Nullable` is written; a type parameter that admits `null` is `<T extends @Nullable Object>`.
 - **Dependency versions live in `gradle/libs.versions.toml`**, never in a module's `build.gradle.kts`.
-- **A published module calls `configureMavenCentral("<artifactId>", "<description>")`**; the artifactId is its directory name, the package `com.github.mvysny.blockingdialogs` for `vaadin-blocking-dialogs`, `com.github.mvysny.blockingdialogs.uifiber.<x>` for `vaadin-uifiber-<x>`.
+- **A published module calls `configureMavenCentral("<artifactId>", "<description>")`**; the artifactId is its directory name, the package `com.github.mvysny.blockingdialogs` for `vaadin-blocking-dialogs`, `com.github.mvysny.blockingdialogs.listeners` for `vaadin-blocking-listeners`, `com.github.mvysny.blockingdialogs.uifiber.<x>` for `vaadin-uifiber-<x>`.
 - **Every source and build file opens with the Apache 2.0 header, `Copyright 2026 Martin Vysny`** — code ported from vaadin-loom included, its `Vaadin Ltd.` header replaced; copy it from `build.gradle.kts`.
 - **The unit a runner runs is a *UI fiber*, never a "block"**, in prose and identifiers (`isInUIFiber`); the `Runnable` handed in is its `body`. See `D_ui_fiber`.
 - **Pre-1.0: break APIs freely.**

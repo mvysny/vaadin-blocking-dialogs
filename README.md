@@ -16,6 +16,7 @@ doing it we know of: which work, which don't, and which this library implements.
 | Artifact | What it is |
 |---|---|
 | `vaadin-blocking-dialogs` | The runner-neutral API your code is written against. |
+| `vaadin-blocking-listeners` | Optional, Vaadin 25+: runs every listener in a UI fiber, so it may block on a dialog as written. |
 | `vaadin-uifiber-spi` | The SPI a runner implements; your code never calls it. |
 | `vaadin-uifiber-loom` | The virtual-thread runner, grown out of the [vaadin-loom](https://github.com/mvysny/vaadin-loom) prototype. |
 | `vaadin-uifiber-session-unlock` | Planned: parks an ordinary platform thread with the Vaadin session lock released - approach 8 in [APPROACHES.md](APPROACHES.md). |
@@ -31,6 +32,8 @@ Add the API and exactly one runner to your app, e.g. with Gradle:
 dependencies {
     implementation("com.github.mvysny.vaadin-blocking-dialogs:vaadin-blocking-dialogs:0.1")
     implementation("com.github.mvysny.vaadin-blocking-dialogs:vaadin-uifiber-loom:0.1")
+    // optional: every listener may block as written
+    implementation("com.github.mvysny.vaadin-blocking-dialogs:vaadin-blocking-listeners:0.1")
 }
 ```
 
@@ -47,10 +50,16 @@ or Maven:
     <artifactId>vaadin-uifiber-loom</artifactId>
     <version>0.1</version>
 </dependency>
+<!-- optional: every listener may block as written -->
+<dependency>
+    <groupId>com.github.mvysny.vaadin-blocking-dialogs</groupId>
+    <artifactId>vaadin-blocking-listeners</artifactId>
+    <version>0.1</version>
+</dependency>
 ```
 
-Your app brings its own Vaadin, 24 or newer; the library doesn't pull one in. It is compiled
-against Vaadin 24 and tested on 25.
+Your app brings its own Vaadin, 24 or newer - 25 for `vaadin-blocking-listeners`; the library
+doesn't pull one in. It is compiled against Vaadin 24 and tested on 25.
 
 ## Requirements
 
@@ -87,6 +96,15 @@ The loom runner additionally needs:
   `new VaadinBoot().useVirtualThreadsIfAvailable(false)`. Virtual request threads are not verified
   yet: there a platform thread carries each step of a UI fiber while the request thread waits.
 
+`vaadin-blocking-listeners` additionally needs:
+
+- **Vaadin 25+.** On 24 the app fails at startup with an `Error`; there, start each blocking
+  listener's UI fiber with `UIFibers.runLater` instead.
+- **A push transport other than `WEBSOCKET`**: `WEBSOCKET_XHR`, `@Push`'s default, `LONG_POLLING`
+  or `SERVER_SENT_EVENTS`. Once its socket is up, a `WEBSOCKET` client sends the listeners' calls
+  past the jar, so `@Push(transport = WEBSOCKET)` fails each UI's first request; the app's own later
+  `setTransport(WEBSOCKET)` goes uncaught.
+
 ## Usage
 
 Start a *UI fiber* from a listener - UI code that may park until the user answers, the session lock
@@ -102,6 +120,9 @@ button.addClickListener(e -> UIFibers.runLater(() -> {
     }
 }));
 ```
+
+With [`vaadin-blocking-listeners`](#listeners-that-block-as-written) on the classpath, every
+listener is a UI fiber already, and the `runLater` goes away.
 
 A UI fiber ends quietly when its dialog goes away unanswered: the user navigates away, closes the tab,
 or the session expires. Its `finally` blocks run on the way out.
@@ -145,6 +166,85 @@ OpenTelemetry's `Context` fits the same way:
 
 The values carried over are the request's: captured when a listener starts the UI fiber, and again
 each time a click wakes it.
+
+## Listeners that block as written
+
+With `vaadin-blocking-listeners` on the classpath, every listener runs in a UI fiber of its own, so
+it blocks as written:
+
+```java
+button.addClickListener(e -> {
+    ConfirmDialog dialog = new ConfirmDialog();
+    dialog.setText("Delete " + file + "?");
+    dialog.setCancelable(true);
+    if (BlockingDialogs.showAndAwait(dialog) == ConfirmDialogOutcome.CONFIRM) {
+        delete(file);
+    }
+});
+```
+
+The jar is the switch: Vaadin finds it through `META-INF/services`, under Spring too. It covers
+whatever the browser sends - a click, a value change, a `@ClientCallable` method, a navigation - so
+a `BeforeLeaveObserver` may ask "Discard your changes?" as well. Each UI fiber runs inside the
+request until it ends or first waits, so a listener that never waits still finishes before the
+response, as without the jar. It has [requirements](#requirements) of its own.
+
+What it changes, and what it leaves out:
+
+- **What isn't a listener still starts its own UI fiber**, with `UIFibers.runLater`, or
+  `UIFibers.access` from a background thread: upload and download handlers, a background thread's
+  `ui.access()`, an attach or detach listener fired outside a listener, and a first page load the
+  server renders while bootstrapping (`eagerServerLoad`).
+- **Every listener needs a `ThreadLocalCarrier`** to see what a servlet filter set - Spring's
+  `RequestContextHolder`, the logging MDC; see
+  [Thread-locals that servlet filters set](#thread-locals-that-servlet-filters-set). Vaadin's own
+  request follows without one.
+- **`UIFibers.runUntilPark` in a listener runs `body` inline**: it returns once `body` ends, after
+  the user has answered, and what `body` throws reaches the listener. Code after it that must run
+  before the dialog shows misses the response that shows it; move it into
+  `ui.beforeClientResponse(...)`.
+- **A wait without a modal dialog leaves a component's event half-fired.** Vaadin's code that fires
+  the listener waits with it: a `Grid` selection listener waiting through `parkAndAwait` on a
+  progress bar lets the user click into that `Grid` while its last selection change is half done. A
+  modal dialog keeps those clicks out.
+- **A UI fiber for every call**, blocking or not: a `Grid` fetching rows as the user scrolls, an
+  `EAGER` text field, a poll. Under the loom runner, each is a virtual thread.
+- **A listener's failure reaches the `ErrorHandler` without its component** -
+  `ErrorEvent.getComponent()` is empty - and Vaadin's `RpcInvocationFailedEvent` doesn't fire;
+  `RpcInvocationEndedEvent` fires once the listener ends or first waits.
+
+### Testing with Karibu
+
+Karibu-Testing calls a listener directly, past the RPC dispatch the jar hooks into. Since 2.8.0 it
+can run each simulated user action as a UI fiber, as the jar would. Set that before
+`MockVaadin.setup()`, whose first navigation is an action too, and put it back after `tearDown()`,
+since it is global:
+
+```java
+@BeforeEach
+public void setupVaadin() {
+    KaribuConfig.setClientInvocationInterceptor((invocation, proceed) -> UIFibers.runUntilPark(proceed));
+    MockVaadin.setup(...);
+}
+
+@AfterEach
+public void tearDownVaadin() {
+    MockVaadin.tearDown();
+    KaribuConfig.setClientInvocationInterceptor(ClientInvocationInterceptor.DIRECT);
+}
+```
+
+A click then returns once its listener's dialog is open. Answer it, and
+`MockVaadin.clientRoundtrip()` lets the listener carry on:
+
+```java
+_click(_get(Button.class, spec -> spec.withText("Delete")));
+_fireConfirm(_get(ConfirmDialog.class));
+MockVaadin.clientRoundtrip();
+```
+
+Set it only with the jar: without it, a listener that blocks without `runLater` passes the tests
+and fails in production.
 
 ## How it behaves
 

@@ -17,3 +17,7 @@ dependencies {
     compileOnly(libs.vaadin.core)
     compileOnly(libs.jakarta.servlet)
 }
+
+@Suppress("UNCHECKED_CAST")
+val configureMavenCentral = ext["configureMavenCentral"] as (artifactId: String, description: String) -> Unit
+configureMavenCentral("vaadin-blocking-listeners", "Vaadin Blocking Dialogs: runs every listener in a UI fiber, so that it may block on a dialog as written")

@@ -3,7 +3,8 @@
 Every way we know of to make a Vaadin Flow listener wait for a dialog's answer -
 `if (confirm("Delete?")) delete();` - what each one does, whether it works, how we know, and which
 runner of this library implements it. Most are not implemented: of the nine, this library ships
-one and plans one.
+one and plans one. On top of either, an opt-in jar lets approach 1's code run
+[as written](#writing-approach-1-on-top-vaadin-blocking-listeners).
 
 Vaadin's own way is not to block at all: the dialog's listeners carry the logic on. That is the
 right way for new code. Blocking is for code that can't take it - typically a Swing application
@@ -237,6 +238,33 @@ listener. Out of scope here: this library is for Java code. See
 [Vaadin and Kotlin Coroutines](https://mvysny.github.io/vaadin-and-kotlin-coroutines/).
 
 *How we know:* not examined here; whether it prevents rapid actions depends on the dispatcher.
+
+## Writing approach 1 on top: `vaadin-blocking-listeners`
+
+Approaches 3 to 8 all take the code out of the listener, which hands it to another thread and
+returns - with this library, `UIFibers.runLater(() -> ...)` around each listener that may block.
+Forget one, and its dialog fails at run time.
+
+`vaadin-blocking-listeners` hands off every listener itself, so approach 1's code works as written:
+
+```java
+button.addClickListener(e -> {
+    if (confirm("Delete?")) delete();   // already in a UI fiber
+});
+```
+
+It hooks Flow's RPC dispatch, where everything the browser sends arrives - a click, a value change,
+a `@ClientCallable` method, a navigation - and runs each in a UI fiber, inside the request until it
+ends or first waits. So it rides on whichever runner the app has, approach 6 today and 8 once
+built, and keeps that runner's guard against rapid actions.
+
+Why every listener, rather than only those that block: a stack already running can't move to
+another thread, so a listener must be in a UI fiber before it knows whether it will block. The cost
+is a UI fiber for every call the browser sends, Vaadin 25+, and no plain `WEBSOCKET` push; the
+[README](README.md#listeners-that-block-as-written) has the rest.
+
+*How we know:* the test suite every runner must pass sends UIDL requests through the hook, and the
+demo's listeners, written without `runLater`, are clicked in a browser (`R_rpc_dispatch`).
 
 ## Credits
 
