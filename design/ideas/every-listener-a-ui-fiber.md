@@ -68,8 +68,9 @@ their order, and `D_input_exclusion` holds.
 
 - **`@Push(transport = WEBSOCKET)`**: `PushHandler` makes its own `ServerRpcHandler`, while the
   client still sends over XHR until the socket connects (`R_rpc_dispatch`) - some listeners wrapped,
-  some not. Refused loudly, as `SessionLockCheck` refuses an unwrapped lock (`Q_websocket_gate`).
-  Every other transport - `WEBSOCKET_XHR`, `@Push`'s default, `LONG_POLLING`, `SERVER_SENT_EVENTS` -
+  some not. Refused loudly, as `SessionLockCheck` refuses an unwrapped lock: a `UIInitListener`
+  throws on `ui.getPushConfiguration().getTransport()`, by then `@Push`'s (`R_rpc_dispatch`). The
+  app's own later `setTransport(WEBSOCKET)` goes uncaught. Every other transport - `WEBSOCKET_XHR`, `@Push`'s default, `LONG_POLLING`, `SERVER_SENT_EVENTS` -
   sends through the hook.
 - **What isn't RPC**: upload and download handlers, a first page load the bootstrap renders eagerly,
   a background thread's `ui.access`, attach and detach fired outside a listener. They keep calling
@@ -99,5 +100,3 @@ with an app's own UI subclass. Leaning: keep it explicit.
   a late answer through a push?
 - **`Q_karibu`** - where the `_click()`-inside-`runUntilPark` helper lives: the API's test fixtures,
   or Karibu itself?
-- **`Q_websocket_gate`** - a `UIInitListener` reading `ui.getPushConfiguration().getTransport()`
-  sees `@Push`'s (`R_rpc_dispatch`); also catch the app's own later `setTransport(WEBSOCKET)`?
