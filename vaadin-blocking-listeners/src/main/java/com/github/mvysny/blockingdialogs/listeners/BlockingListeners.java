@@ -8,6 +8,7 @@ package com.github.mvysny.blockingdialogs.listeners;
 
 import com.github.mvysny.blockingdialogs.UIFibers;
 import com.vaadin.flow.component.UI;
+import com.vaadin.flow.dom.Element;
 import com.vaadin.flow.server.ServiceInitEvent;
 import com.vaadin.flow.server.VaadinServiceInitListener;
 import com.vaadin.flow.server.communication.ServerRpcHandler;
@@ -19,6 +20,7 @@ import tools.jackson.databind.JsonNode;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 /**
@@ -37,6 +39,9 @@ import java.util.stream.Collectors;
  * <p>
  * Refuses {@code @Push(transport = WEBSOCKET)}, whose client sends the invocations past this once its
  * socket is up: the UI's first request fails. Every other transport sends them through here.
+ * <p>
+ * A navigation observer may block too: while it asks, the client router is told the navigation is
+ * paused, as for a postponed one, so the loading indicator stops.
  * <p>
  * A listener's exception goes to the session's {@code ErrorHandler}, as any UI fiber's, but Vaadin's
  * {@code RpcInvocationFailedEvent} doesn't fire for it.
@@ -98,9 +103,38 @@ public final class BlockingListeners implements VaadinServiceInitListener {
             if (JsonConstants.RPC_TYPE_MAP_SYNC.equals(getRpcType())) {
                 return delegate.handle(ui, invocationJson).map(changeEvent -> () -> UIFibers.runUntilPark(changeEvent));
             }
-            // only a property sync returns something to run later
-            UIFibers.runUntilPark(() -> delegate.handle(ui, invocationJson));
+            final AtomicBoolean ended = new AtomicBoolean();
+            UIFibers.runUntilPark(() -> {
+                try {
+                    // only a property sync returns something to run later
+                    delegate.handle(ui, invocationJson);
+                } finally {
+                    ended.set(true);
+                }
+            });
+            // a parked UI fiber resumes only in a drain, so it can't end while this holds the lock
+            if (!ended.get() && isClientRouterNavigation(invocationJson)) {
+                pauseClientRouter(ui);
+            }
             return Optional.empty();
+        }
+
+        private static boolean isClientRouterNavigation(JsonNode invocationJson) {
+            final JsonNode event = invocationJson.get(JsonConstants.RPC_EVENT_TYPE);
+            return JsonConstants.RPC_TYPE_EVENT.equals(invocationJson.get(JsonConstants.RPC_TYPE).asString())
+                    && event != null && UI.BrowserNavigateEvent.EVENT_NAME.equals(event.asString());
+        }
+
+        /**
+         * Tells the client router its navigation waits for the user, as {@code UI.browserNavigate}
+         * does for a postponed one: the loading indicator stops, and the navigation stays pending until
+         * the parked observer returns and {@code browserNavigate} answers {@code serverConnected}.
+         */
+        private static void pauseClientRouter(UI ui) {
+            final Element wrapper = ui.getInternals().getWrapperElement();
+            if (wrapper != null) {
+                wrapper.executeJs("this.serverPaused()");
+            }
         }
     }
 }

@@ -179,19 +179,20 @@ public abstract class BrowserDemoTest extends AbstractBasePlaywrightIT {
     }
 
     @Test
-    @Disabled("the client router shows loading until the dialog is answered, so DramaFinder's wait"
-            + " after the click times out; see design/ideas/every-listener-a-ui-fiber.md, step C")
     public void yesInABeforeLeaveObserverLeaves() {
         navigate(LeaveView.class);
         SideNavigationItemElement.getByLabel(page, "Delete files").navigate();
-        confirmDialog(page, "Leave without saving?").confirm();
+        final ConfirmDialogElement dialog = confirmDialog(page, "Leave without saving?");
+        // the client router waits for the answer, but not as loading: no indicator while it asks
+        assertEquals("connected", page.evaluate("() => window.Vaadin.connectionState.state"));
+        dialog.confirm();
         assertAt(DeleteFilesView.class);
         assertThat(page.locator("h2")).hasText("Delete files");
     }
 
     @Test
-    @Disabled("No's postponement leaves the client router waiting, so the next click never asks;"
-            + " see design/ideas/every-listener-a-ui-fiber.md, step C")
+    @Disabled("cancel() inside the observer only clears the postponement, so No leaves the page; see"
+            + " design/ideas/every-listener-a-ui-fiber.md, step C")
     public void noInABeforeLeaveObserverStays() {
         navigate(LeaveView.class);
         SideNavigationItemElement.getByLabel(page, "Delete files").navigate();

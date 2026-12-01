@@ -48,12 +48,17 @@ of every listener in the app, so it is opt-in: a jar of its own, on the API alon
   - **Yes navigates**, once answered. But the router waits for `serverConnected` from the moment it
     sends `ui-navigate` (`Flow.js` `flowNavigate`, `loadingStarted()`), so `connectionState` reads
     `loading` all the while the dialog asks: the loading indicator runs, and DramaFinder's
-    wait-after-click times out at 30 s.
+    wait-after-click times out at 30 s. **Fixed:** a `ui-navigate` invocation whose UI fiber parks
+    gets `this.serverPaused()` on the UI's wrapper element, as `browserNavigate` sends for a
+    postponed navigation; the state reads `connected` while the dialog asks, and Yes still
+    navigates.
   - **No strands the router.** A postponed navigation answers `serverPaused`, which stops the
     indicator but resolves nothing; the next side-nav click queues behind it and never asks.
     `ContinueNavigationAction.cancel()` would send `serverConnected(true)`, but only once the Router
     has set its references, after the observer returns: called inside it, `cancel()` just clears the
-    postponement, and the navigation goes on.
+    postponement, and the navigation goes on - `action = event.postpone(); if (confirm(..))
+    action.proceed(); else action.cancel();` leaves the page on No (Karibu, 2026-12-01). Flow
+    expects an observer to return before the user answers; a blocking one is ours to bridge.
 
   Both are the hook's own: without it no client-router navigation runs in a UI fiber. Today's
   blocking observer - a `ui.navigate()` from a wrapped listener - has no router waiting, and a No's
