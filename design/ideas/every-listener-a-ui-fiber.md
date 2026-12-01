@@ -39,10 +39,10 @@ their order, and `D_input_exclusion` holds.
 - **The request's thread-locals.** A UI fiber runs on a thread of its own. Vaadin's request and
   response follow it (`D_request_in_ui_fiber`), so plain `NavigationAccessControl` sees the user on
   a router-link click, and `AuthenticationContext.logout()` finds its request
-  (`R_access_task_no_request`). Other libraries' thread-locals don't: Spring's
-  `RequestContextHolder` (`@SessionScope` and `@RequestScope` beans), the logging MDC, tracing
-  contexts. Auto-wrapped, that hits every listener rather than the ones a developer chose to wrap
-  (`Q_context_propagation`).
+  (`R_access_task_no_request`). Other libraries' thread-locals don't - Spring's
+  `RequestContextHolder`, the logging MDC - a gap every UI fiber has today, in
+  `thread-locals-into-ui-fibers.md`. Auto-wrapped, it hits every listener rather than the ones a
+  developer chose to wrap.
 - **Vaadin's frames park too, not only the app's.** What Vaadin does after the listener returns
   waits for the answer:
   - `UI.browserNavigate` answers the client router only after the `BeforeLeave` observers return
@@ -89,10 +89,6 @@ with an app's own UI subclass. Leaning: keep it explicit.
 
 ## Open questions
 
-- **`Q_context_propagation`** - carry other libraries' thread-locals into the UI fiber too: a
-  snapshot when it starts or is woken, restored for the segment, as the request is
-  (`D_request_in_ui_fiber`)? A pluggable capture-and-restore hook in the API, so it works the same
-  on every runner - or leave it to the app?
 - **`Q_jar_name`** - not `vaadin-blocking-dialogs-automatic`. `vaadin-blocking-listeners`, what the
   app gains? `vaadin-uifiber-listeners` joins the `uifiber` family, which is the runner side.
 - **`Q_navigation`** - wrap navigation (`navigation` RPCs and the UI's `ui-navigate` event) or leave
