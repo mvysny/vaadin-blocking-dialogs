@@ -56,8 +56,9 @@ parking, so Karibu's brief let-go breaks.
 - `RouterLink._click()` - `UI.navigate()`.
 
 `TestingLifecycleHook` has nothing around an action: `awaitBeforeLookup` / `awaitAfterLookup`,
-`getAllChildren`, `getLabel`, `handlePendingJavascriptInvocations`. And the test's own calls into the
-app - `UI.navigate()`, a view's method - pass no Karibu code at all.
+`getAllChildren`, `getLabel`, `handlePendingJavascriptInvocations`; nor has Karibu's `master` anything
+around an action, as of 2026-12-01. And the test's own calls into the app - `UI.navigate()`, a view's
+method - pass no Karibu code at all.
 
 ## Options
 
@@ -71,29 +72,48 @@ app - `UI.navigate()`, a view's method - pass no Karibu code at all.
    behaviour exactly, `mSync`'s two steps included; but a Karibu rewrite, and the direct call is its
    whole point.
 
-Leaning: 2.
+Chosen 2026-12-01: 2, asked of Karibu as
+[karibu-testing#217](https://github.com/mvysny/karibu-testing/issues/217); the hook's shape and its
+registration are Karibu's call.
 
 ## Details for 2
 
+- **Which actions count: what the browser would send as an RPC invocation**, not every `_fireEvent`.
+  Upload's server-side events - `StartedEvent`, `SucceededEvent`, `FinishedEvent` - come in the
+  upload request, so production runs them in no UI fiber; Karibu's `_upload` fires them through
+  `_fireEvent`, and wrapped they would pass a blocking listener that production fails. Flow's
+  `fromClient` nearly tells them apart - Upload's say `false`, the DOM-backed events Karibu fires
+  (`ConfirmEvent`, `LoginEvent`, `SubmitEvent`) `true` - but `AllFinishedEvent` says `false` and is
+  fired from the `all-finished` DOM event (`UploadManager`, Vaadin 25.4). In karibu-testing#217.
+- **One wrap per invocation.** One DOM event reaches all its listeners, `ClickNotifier`'s included,
+  in one invocation: `_click()` is one UI fiber, not one per listener.
 - **Exceptions.** Outside a UI fiber `runUntilPark` hands them to the `ErrorHandler`, and Vaadin's
-  default one only logs, so a listener failing would pass the test. Karibu throws at the test's
-  line, and should keep doing so: the interceptor rethrows what failed before the first park. What
-  fails after it fails in a drain, where Karibu's `runUIQueue` already fails the roundtrip, unless
-  `propagateExceptionToHandler`.
-- **Karibu's own refusals** - a disabled button - stay outside the interceptor, at the test's line.
+  default one only logs, so a listener failing would pass the test. Asked of Karibu in
+  karibu-testing#217: what an action reports to the `ErrorHandler` fails the test at its line, as
+  `runUIQueue` does for access tasks - then the interceptor is `UIFibers::runUntilPark`, nothing more
+  (`Q_karibu_exceptions`). What fails after the first park fails in a drain, where `runUIQueue`
+  already fails the roundtrip, unless `propagateExceptionToHandler`.
+- **Karibu's own refusals** - a disabled button - stay outside the interceptor, at the test's line;
+  `DemoTesting.click` sends them to the `ErrorHandler` today.
 - **`mSync`'s two steps** don't matter: Karibu's `_setValue` is one value, applied and announced in
   one action.
 - **Answering a dialog** wakes the parked UI fiber, which resumes in the next drain
   (`D_wake_is_access_task`): the test calls `clientRoundtrip()`, as today.
-- **The test's own calls into the app** stay manual: `UIFibers.runUntilPark(() -> ui.navigate(X))`.
+- **The test's own calls into the app** stay manual: `UIFibers.runUntilPark(() -> ui.navigate(X))` -
+  unless Karibu runs a `Runnable` through its hook on request too, as karibu-testing#217 suggests.
+- **Only with the listeners jar.** Without it production runs no listener in a UI fiber, so a
+  project installing `runUntilPark` anyway gets Karibu tests more lenient than production: a listener
+  blocking without `runLater` passes (`Q_karibu_install`).
+- **Until Karibu has the hook: the demo's helpers only.** Karibu has the same maintainer, so a
+  published stopgap would only be deprecated. The move is painless: with the hook installed,
+  `DemoTesting.click`'s `runUntilPark` runs inline, so the Karibu bump and deleting the helpers can
+  be separate commits; installed twice, the hook is harmless for the same reason.
 
 ## Open questions
 
-- **`Q_karibu_hook`** - the hook's shape: a `Runnable` interceptor in `KaribuConfig`, or a
-  `TestingLifecycleHook` method? Which helpers count as a user action - every `_fire*`, `_click`,
-  `_setValue`, `_upload`, `RouterLink._click`?
-- **`Q_karibu_install`** - how a project turns it on: a line in its Karibu setup, as README shows;
-  or a JUnit extension - shipped where, since the listeners jar mustn't depend on Karibu?
-- **`Q_karibu_exceptions`** - who rethrows what failed before the first park: the interceptor the
-  project installs, or a `UIFibers` method for exactly this?
-- **`Q_karibu_until`** - until Karibu has the hook: the demo's helpers only, or a published set?
+- **`Q_karibu_install`** - Karibu decides the registration (karibu-testing#217); ours is what a
+  project installs: `UIFibers::runUntilPark`, README saying "only with the listeners jar"; or a
+  method the listeners jar owns, so that the line doesn't compile without the jar.
+- **`Q_karibu_exceptions`** - if Karibu fails the test on what an action reports to the
+  `ErrorHandler`, nothing. If not, who rethrows what failed before the first park: the interceptor
+  the project installs, or a `UIFibers` method for exactly this?
