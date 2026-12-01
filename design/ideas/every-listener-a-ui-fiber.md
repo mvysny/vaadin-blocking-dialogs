@@ -45,7 +45,7 @@ their order, and `D_input_exclusion` holds.
 - **Step B, 2026-12-01: the `runLater` wraps gone** from the demo's listeners, and with them
   `testapp-common` depends on the jar, so every app's demo has it. The Karibu tests click through
   `DemoTesting.click`, `_click()` inside `runUntilPark`, since replaced by Karibu 2.8.0's interceptor
-  (`browserless-testing-of-blocking-code.md`). All 37 Karibu and 13 browser tests pass; only "Two UI
+  (`D_karibu_action_ui_fiber`). All 37 Karibu and 13 browser tests pass; only "Two UI
   fibers at once" still calls `runLater`, for its inner UI fiber. A click helper's failure - Karibu
   refusing a disabled button - then reached the `ErrorHandler`, failing the test only at its end;
   with the interceptor it fails at the test's line again.
@@ -89,8 +89,8 @@ their order, and `D_input_exclusion` holds.
   listener rather than the `ErrorHandler` - a dead wait's too, so it doesn't go on. SB-Emulators' epilogue
   (`D_run_until_park`) then misses the response that shows the dialog, unless it moves into
   `ui.beforeClientResponse`; and a Karibu action still returns at the first park, its interceptor's
-  `runUntilPark` started outside any UI fiber (`browserless-testing-of-blocking-code.md`). `runLater`
-  keeps its meaning.
+  `runUntilPark` started outside any UI fiber (`D_karibu_action_ui_fiber`). `runLater` keeps its
+  meaning.
 - **Every invocation pays for a UI fiber** - `Grid`'s `setRequestedRange`, an `EAGER` text field, a
   poll: a virtual thread under loom, a handoff to a pool thread under `platform-thread-runner.md`.
   It can't be lazy: a stack already running can't move into a UI fiber.
@@ -109,7 +109,7 @@ their order, and `D_input_exclusion` holds.
 - **Karibu**: `_click()` fires straight into the element's listeners (`R_rpc_dispatch`), so a test
   wraps nothing. The TCK tests the hook by sending it UIDL requests (`BlockingListenersTests`); an
   app's tests install Karibu 2.8.0's `clientInvocationInterceptor`, running each action in
-  `runUntilPark`: `browserless-testing-of-blocking-code.md`.
+  `runUntilPark` (`D_karibu_action_ui_fiber`).
 
 ## Our own `UI.access()`
 
@@ -141,8 +141,11 @@ The mechanism is proven (the prototype above); left, in this order:
 7. **README**: the jar, "listeners block as written"; Vaadin 25+, no pure `WEBSOCKET`; the limits
    that stay - what isn't RPC still calls `runLater` / `UIFibers.access`, an explicit `runUntilPark`
    runs inline, a UI fiber per invocation, a park without a modal leaves a component's event
-   half-done. And how Karibu tests install the interceptor, graduating
-   `browserless-testing-of-blocking-code.md` with it.
+   half-done. And how Karibu tests install the interceptor, as `DemoTest` does, saying "only with
+   the listeners jar" (`D_karibu_action_ui_fiber`): Karibu 2.8.0+,
+   `KaribuConfig.setClientInvocationInterceptor((invocation, proceed) -> UIFibers.runUntilPark(proceed))`
+   before `MockVaadin.setup()`, whose first navigation is an invocation too, and `DIRECT` again after
+   `tearDown()`, a global; after a dialog's answer, a `clientRoundtrip()` resumes the listener.
 8. **APPROACHES.md**: the hook as one more way to block a listener.
 
 Then delete this file. Not blockers, documented limits: the thread-locals (an idea of its own),
@@ -150,4 +153,4 @@ SB-Emulators' epilogue, the per-invocation cost.
 
 ## Open questions
 
-None left here; Karibu's went to `browserless-testing-of-blocking-code.md`.
+None left.

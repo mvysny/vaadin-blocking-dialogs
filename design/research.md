@@ -201,6 +201,23 @@ above and cut the fat — a marker already says where a claim came from.
 - Karibu's `_click()` fires the DOM event straight into the element's `ElementListenerMap`, never
   through `ServerRpcHandler`. **[src, Karibu 2.7.3]**
 
+## R_karibu_client_invocation — Karibu 2.8.0: a hook around each simulated user action
+
+- `KaribuConfig.clientInvocationInterceptor` runs around each action the browser would send as an
+  RPC - a DOM event, a component event or value from the client, a router link, a grid selection,
+  a UI's first navigation unless the server loads it eagerly - after Karibu's own checks: a disabled
+  button still fails at `_click()`. **[src, Karibu 2.8.0]**
+- Upload's request-side `StartedEvent` and `SucceededEvent` run outside it, its `AllFinishedEvent`
+  inside. **[verified 2026-12-01, Karibu 2.8.0, Vaadin 25.3.7]**
+- With any interceptor but `DIRECT`, a failure the action hands to the session's `ErrorHandler` -
+  as `runUntilPark` does outside a UI fiber - is thrown from the helper. **[verified 2026-12-01]**
+- A helper called on a thread other than the one that ran `MockVaadin.setup()` - inside a
+  hand-made `runUntilPark(() -> _click(button))` - is no invocation, and runs its action as 2.7.3
+  did; a reload or session close that action requests is unsupported. **[src; the demo's F5 tests
+  pass so, verified 2026-12-01]**
+- `MockVaadin.runAsClientInvocation(action)` runs the test's own call into the app through the
+  interceptor. **[src]**
+
 ## R_batched_clicks — two clicks in one request: the modal the first opens can't drop the second
 
 - Flow's client sends its queued invocations on a 0 ms timeout (`ServerRpcQueue.flush`,

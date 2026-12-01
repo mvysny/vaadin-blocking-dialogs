@@ -277,3 +277,19 @@ has the same gap with `ui.access()`, so that fix belongs in Flow. Why not a roun
 `awaitRequest()`: the app must know when to call it - kept for when an app needs one. The cost: the
 request changes across a park, and a UI fiber a background thread starts or wakes sees none, as an
 access task does.
+
+## D_karibu_action_ui_fiber — Why does each Karibu user action run as a UI fiber of its own, through Karibu's interceptor, rather than the whole test in one or each action wrapped by hand?
+
+With `vaadin-blocking-listeners` each RPC invocation is a UI fiber that `runUntilPark` starts from
+the request thread; Karibu fires listeners from the test thread, past the RPC path
+(`R_rpc_dispatch`). So the test thread plays the request thread, `runUntilPark` as Karibu's
+`clientInvocationInterceptor` (`R_karibu_client_invocation`): each action returns at its first
+park, the dialog there for the test's next line. Why not the whole test in one UI fiber: the first
+blocking listener runs inline (`D_run_until_park`) and parks the test, waiting for a dialog only
+the test could answer; and `clientRoundtrip()` lets the lock go, which a UI fiber does only by
+parking. Why not wrap actions by hand: a project wraps what it remembers - a value change, a grid's
+helper slip through - and Karibu's refusals reach the `ErrorHandler`, failing the test at its end.
+Why not Karibu through the real RPC path: a rewrite of Karibu, whose point is the direct call. Why
+the app writes the lambda, not a listeners-jar method that won't compile without the jar: an app
+may not test with Karibu at all. The cost: installed without the jar, tests turn more lenient than
+production - a listener blocking without `runLater` passes.
