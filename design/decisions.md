@@ -278,6 +278,40 @@ has the same gap with `ui.access()`, so that fix belongs in Flow. Why not a roun
 request changes across a park, and a UI fiber a background thread starts or wakes sees none, as an
 access task does.
 
+## D_thread_local_carrier — Why does the app set a capture-and-restore hook through a static setter on `UIFibers`, rather than the library carrying thread-locals itself or finding the hook through `ServiceLoader`?
+
+Whatever a servlet filter sets on the request thread stays there: Spring's `RequestContextHolder`,
+the logging MDC, a tracing span. With `vaadin-blocking-listeners`, every listener would lose it.
+Nothing lists a thread's thread-locals, and copying the whole map by reflection would also copy what
+belongs to that one thread: a `ReentrantReadWriteLock`'s per-thread hold counts, a JDBC connection
+bound to its transaction. So whoever owns a thread-local names it. The app's `ThreadLocalCarrier`
+captures on one thread and returns a snapshot that opens an `AutoCloseable` on another, which is the
+shape of both Micrometer's `ContextSnapshot` and OpenTelemetry's `Context`
+(`R_context_propagation_accessors`).
+
+Why not depend on context-propagation, or pick it up from the classpath: that's magic to save the
+app one line, and an app on plain OpenTelemetry has no use for it.
+
+Why a static setter, when the runner comes through `ServiceLoader` (`D_spi_exactly_one`): the runner
+is an implementation the classpath chooses, but the hook is the app's configuration. As a lambda it
+takes its parameters and beans, and the app sets it in `main()` or a `VaadinServiceInitListener`.
+`D_spi_exactly_one` rejected a setter for the runner because it would make the runner ambiguous;
+changing the hook affects only later captures.
+
+Why capture alongside the request, and only in one (`D_request_in_ui_fiber`): the segment runs
+inside that request, so the values are still live. The thread draining an access task may be
+serving another session's request, so carrying from there would hand this session's UI fiber
+another user's `RequestContextHolder`.
+
+Why log a failing carrier rather than throw: the waker's capture runs before the runner's
+`complete()`, so a throw would leave the UI fiber parked for good.
+
+The cost:
+- A UI fiber that a background job wakes loses the job's span and MDC.
+- A value the UI fiber sets itself for a carried key doesn't survive a park, and a scope it opens
+  around a dialog interleaves wrongly with the per-segment scopes.
+- The carrier is global to the class loader, so a test that sets one sets `null` back.
+
 ## D_karibu_action_ui_fiber — Why does each Karibu user action run as a UI fiber of its own, through Karibu's interceptor, rather than the whole test in one or each action wrapped by hand?
 
 With `vaadin-blocking-listeners` each RPC invocation is a UI fiber that `runUntilPark` starts from
@@ -316,7 +350,8 @@ pushed, an app without `@Push` broken even where nothing parks, `@ClientCallable
 listeners that park: a stack already running can't move into a UI fiber, so every invocation pays
 for one up front. Why opt-in, the jar's presence the switch as the runner's is
 (`D_spi_exactly_one`): it moves every listener of the app off the request thread, and the request's
-thread-locals other than Vaadin's stay behind (`D_request_in_ui_fiber`). Why refuse
+thread-locals other than Vaadin's stay behind unless the app sets a carrier
+(`D_thread_local_carrier`). Why refuse
 `@Push(transport = WEBSOCKET)` rather than wrap what still arrives over XHR before its socket
 connects (`R_rpc_dispatch`): some listeners would run in a UI fiber and others not, so it fails
 loudly at UI init, as `SessionLockCheck` refuses an unwrapped lock; the app's own later

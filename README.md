@@ -116,6 +116,35 @@ user something halfway through. When the listener's own code after the call must
 did, `UIFibers.runUntilPark(body)` returns once the UI fiber has opened its first dialog, or
 ended.
 
+### Thread-locals that servlet filters set
+
+A UI fiber runs during the request but on a thread of its own. So whatever a servlet filter put in a
+thread-local stays on the request thread: Spring's `RequestContextHolder` (and with it
+`@SessionScope` and `@RequestScope` beans), the logging MDC, a tracing span. Vaadin's own request is
+carried over, and Spring Security's login works under Vaadin Spring, which reads it from the
+session.
+
+To carry the rest over, set a `ThreadLocalCarrier` once at startup. With Micrometer's
+context-propagation:
+
+```java
+ContextRegistry registry = ContextRegistry.getInstance();
+registry.registerThreadLocalAccessor(new RequestAttributesThreadLocalAccessor());        // Spring's RequestContextHolder
+registry.registerThreadLocalAccessor(new Slf4jThreadLocalAccessor("user", "requestId")); // the MDC keys your filter sets
+ContextSnapshotFactory snapshots = ContextSnapshotFactory.builder().build();
+UIFibers.setThreadLocalCarrier(() -> {
+    ContextSnapshot snapshot = snapshots.captureAll();
+    return snapshot::setThreadLocals;
+});
+```
+
+Micrometer's Observation, and with it its tracing, registers itself. Without Micrometer,
+OpenTelemetry's `Context` fits the same way:
+`() -> { Context context = Context.current(); return context::makeCurrent; }`.
+
+The values carried over are the request's: captured when a listener starts the UI fiber, and again
+each time a click wakes it.
+
 ## How it behaves
 
 The same under every runner:
@@ -134,7 +163,8 @@ The same under every runner:
   no other request of the session interleaves with it. Waiting for the user any other way freezes
   the session.
 - **One thread, one stack.** The code after a dialog runs on the same thread, its thread-locals
-  intact - `UI.getCurrent()` included - and `try` / `finally` work as in Swing.
+  intact - `UI.getCurrent()` included - and `try` / `finally` work as in Swing. The request, and what
+  a `ThreadLocalCarrier` carries, are those of the click that answered.
 - **Errors go to the session's `ErrorHandler`.** A UI fiber started from a listener sends what it
   throws there, as the listener would.
 
@@ -143,11 +173,10 @@ The same under every runner:
 - **A waiting UI fiber does not survive session serialization.** A parked thread can't be serialized,
   so a session with an open blocking dialog loses that dialog's wait under session persistence or
   replication.
-- **What a servlet filter puts in a thread-local isn't there.** A UI fiber runs during the request
-  but on a thread of its own, as a background thread's `ui.access()` does, so Spring's
-  `RequestContextHolder` - and with it `@SessionScope` and `@RequestScope` beans - the logging MDC
-  and a tracing span stay behind on the request thread. Vaadin's own request is carried over, and
-  Spring Security's login works under Vaadin Spring, which reads it from the session.
+- **A servlet filter's thread-locals follow only through a `ThreadLocalCarrier`, and only from a
+  request.** Without one they stay behind on the request thread; see
+  [Thread-locals that servlet filters set](#thread-locals-that-servlet-filters-set). A UI fiber that a
+  background thread starts or wakes gets none, just as it gets no Vaadin request.
 
 ## Running the demo
 

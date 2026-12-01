@@ -19,9 +19,9 @@ depends on the jar. Left, in this order; then delete this file.
    - **What isn't RPC** still calls `runLater` / `UIFibers.access`: upload and download handlers, a
      first page load the bootstrap renders eagerly, a background thread's `ui.access`, attach and
      detach fired outside a listener.
-   - **Other libraries' thread-locals** - Spring's `RequestContextHolder`, the logging MDC - don't
-     follow a listener into its UI fiber; Vaadin's request does (`D_request_in_ui_fiber`,
-     `thread-locals-into-ui-fibers.md`).
+   - **Other libraries' thread-locals** - Spring's `RequestContextHolder`, the logging MDC - follow
+     a listener into its UI fiber only through the app's `ThreadLocalCarrier`
+     (`D_thread_local_carrier`); Vaadin's request follows on its own (`D_request_in_ui_fiber`).
    - **An explicit `runUntilPark` in a listener runs inline**: its next line runs once the user
      answers, and `body`'s exceptions reach the listener. An epilogue after it, as SB-Emulators'
      (`D_run_until_park`), misses the response that shows the dialog unless it moves into

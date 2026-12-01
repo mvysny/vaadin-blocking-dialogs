@@ -123,6 +123,10 @@ public abstract class UIFiberRunnerTck {
     }
 
     @Nested
+    public class Carrier extends ThreadLocalCarrierTests {
+    }
+
+    @Nested
     public class Listeners extends BlockingListenersTests {
     }
 }

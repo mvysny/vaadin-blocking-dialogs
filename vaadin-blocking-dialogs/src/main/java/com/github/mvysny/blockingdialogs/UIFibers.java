@@ -56,14 +56,17 @@ import java.util.function.Supplier;
  * <p>
  * <b>One thread.</b> A UI fiber runs on one thread from start to end, so code after a park sees the
  * thread-locals it saw before - {@link UI#getCurrent()} included, which follows the anchor to a new UI
- * after a {@code @PreserveOnRefresh} reload.
+ * after a {@code @PreserveOnRefresh} reload. The exception is what a {@link ThreadLocalCarrier}
+ * carries: that is the waker's, as the request is.
  * <p>
  * <b>The request is the one it runs in.</b> {@link com.vaadin.flow.server.VaadinRequest#getCurrent()}
  * and {@link com.vaadin.flow.server.VaadinResponse#getCurrent()} are those of whoever started the UI
  * fiber or last woke it: the listener's, and after a park the click's that answered. A UI fiber that
  * a background thread starts or wakes sees {@code null}, as a {@link UI#access} task does - so after
  * a background job, a plain {@code NavigationAccessControl} finds no user. Capture request-scoped
- * values before such a wait.
+ * values before such a wait. What servlet filters set on the request thread stays there - Spring's
+ * {@code RequestContextHolder}, the logging MDC - unless {@link #setThreadLocalCarrier} carries it
+ * over the same way.
  * <p>
  * <b>Lifetime.</b> A wait lives as long as its <i>anchor</i>: the anchor's detach ends it, unless the
  * anchor is attached again by the time the current request is handled ({@code @PreserveOnRefresh}).
@@ -88,6 +91,8 @@ public final class UIFibers {
      * {@code false}.
      */
     private static final ThreadLocal<Boolean> inUIFiber = new ThreadLocal<>();
+
+    private static volatile @Nullable ThreadLocalCarrier threadLocalCarrier;
 
     private UIFibers() {
     }
@@ -257,6 +262,29 @@ public final class UIFibers {
     }
 
     /**
+     * Carries the thread-locals {@code carrier} captures into every UI fiber started or woken from
+     * then on. Set it once, at startup:
+     * <pre>{@code
+     * ContextRegistry.getInstance().registerThreadLocalAccessor(new RequestAttributesThreadLocalAccessor());
+     * ContextSnapshotFactory snapshots = ContextSnapshotFactory.builder().build();
+     * UIFibers.setThreadLocalCarrier(() -> {
+     *     ContextSnapshot snapshot = snapshots.captureAll();
+     *     return snapshot::setThreadLocals;
+     * });
+     * }</pre>
+     * The carrier is global to the class loader, so a test that sets one sets {@code null} back.
+     *
+     * @param carrier {@code null} carries nothing, the default.
+     */
+    public static void setThreadLocalCarrier(@Nullable ThreadLocalCarrier carrier) {
+        threadLocalCarrier = carrier;
+    }
+
+    static @Nullable ThreadLocalCarrier threadLocalCarrier() {
+        return threadLocalCarrier;
+    }
+
+    /**
      * A new wake-up for the calling UI fiber, for a helper whose listeners hold the lock and so wake it
      * directly: {@link BlockingDialogs#showAndAwait(com.vaadin.flow.component.confirmdialog.ConfirmDialog)}.
      */
@@ -282,7 +310,7 @@ public final class UIFibers {
         final Registration onDetach = anchor.addDetachListener(watch::detached);
         // a parked UI fiber isn't running: the runner may run other code on this thread meanwhile
         inUIFiber.remove();
-        CurrentRequest.NONE.bind();
+        CurrentRequest.unbind();
         try {
             return waitUnwrapped(wakeUp::park);
         } finally {
@@ -339,6 +367,7 @@ public final class UIFibers {
                 runReportingErrors(body);
             } finally {
                 inUIFiber.remove();
+                CurrentRequest.unbind();
                 CurrentInstance.clearAll();
                 CurrentInstance.restoreInstances(previous);
             }
