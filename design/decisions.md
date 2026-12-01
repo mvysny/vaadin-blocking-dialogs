@@ -364,7 +364,13 @@ the UI fiber is queued unless reimplemented, and clashes with the app's own UI s
 router's navigation while an observer asks, and a component's event, half-fired until the answer
 unless a modal makes the UI inert; and an explicit `runUntilPark` in a listener runs
 inline (`D_run_until_park`), so an epilogue after it misses the response that shows the dialog
-unless it moves into `ui.beforeClientResponse`.
+unless it moves into `ui.beforeClientResponse`. Why a listener's failure fires no
+`RpcInvocationFailedEvent` and reaches the `ErrorHandler` without its component: it goes there as
+any UI fiber's, the same wherever it throws (`D_run_until_park`). Rethrown on the request thread
+when it came before the first park, the same `throw` would be reported two ways, depending on
+whether a dialog ran first; fired from the UI fiber, the event would arrive off the request thread,
+and after a park past `RpcInvocationEndedEvent`, both against its contract (`R_rpc_dispatch`). The
+ended event, at the first park, still times what the events are for: the session lock held.
 
 ## D_vaadin_floor — Why do the API, the SPI and loom run on Vaadin 24 while `vaadin-blocking-listeners` needs 25, checked by compiling against 24 rather than testing on it?
 

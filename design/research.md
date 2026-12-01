@@ -180,6 +180,9 @@ marker already says where a claim came from, so the prose doesn't repeat it.
   then fires their change events, then handles the other invocations in order. Each is bracketed by
   `RpcInvocationStartedEvent` / `EndedEvent`; a throw goes to the `ErrorHandler` as an `ErrorEvent`
   carrying the invocation's `StateNode`. **[src, Vaadin 25.3.7]**
+- One invocation's started, failed (only on a throw, new in 25.3) and ended events fire on one
+  thread, in that order, so a listener may time it in a `ThreadLocal`; they report the time spent
+  holding the session lock. **[src, Vaadin 25.3.9]**
 - `ServerRpcHandler.getInvocationHandlers()`, documented as overridable, and
   `UidlRequestHandler.createRpcHandler()` are protected. **[src]**
 - Request handlers added through `ServiceInitEvent.addRequestHandler()` run before the built-in

@@ -46,8 +46,10 @@ import java.util.stream.Collectors;
  * A navigation observer may block too: while it asks, the client router is told the navigation is
  * paused, as for a postponed one, so the loading indicator stops.
  * <p>
- * A listener's exception goes to the session's {@code ErrorHandler}, as any UI fiber's, but Vaadin's
- * {@code RpcInvocationFailedEvent} doesn't fire for it.
+ * A listener's exception goes to the session's {@code ErrorHandler} as any UI fiber's, the same
+ * wherever it throws: its {@code ErrorEvent} carries no component, and Vaadin's
+ * {@code RpcInvocationFailedEvent} doesn't fire for it. {@code RpcInvocationEndedEvent} fires once the
+ * listener ends or first parks, when the request lets go of the session lock.
  *
  * <h2>Implementation detail</h2>
  * Adds a {@link UidlRequestHandler} ahead of Vaadin's own, whose {@link ServerRpcHandler} wraps every

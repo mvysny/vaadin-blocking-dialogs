@@ -5,13 +5,9 @@ blocks as written - built and tested 2026-12-01: the why in `D_blocking_listener
 `BlockingListeners`' doc comment, its tests in the TCK's `BlockingListenersTests` and the demo, which
 depends on the jar. Left, in this order; then delete this file.
 
-1. **Decide `RpcInvocationFailedEvent`.** `RpcInvocationEndedEvent` fires at the first park; a
-   listener's failure reaches the `ErrorHandler`, but `RpcInvocationFailedEvent` never fires and the
-   `ErrorEvent` lacks the `StateNode` the `ErrorHandler` otherwise gets (`R_rpc_dispatch`). Fixable:
-   the hook reports the failure itself, the node in hand. Or a limit.
-2. **Publish**: `configureMavenCentral`; AGENTS.md's package convention gains
+1. **Publish**: `configureMavenCentral`; AGENTS.md's package convention gains
    `com.github.mvysny.blockingdialogs.listeners`, its module line loses "not yet published".
-3. **README**: the jar, "listeners block as written"; Vaadin 25+ where the rest takes 24, a 24 app
+2. **README**: the jar, "listeners block as written"; Vaadin 25+ where the rest takes 24, a 24 app
    failing at startup with it (`D_vaadin_floor`); and the limits that stay:
    - **No pure `WEBSOCKET`**: refused at UI init; the app's own later `setTransport(WEBSOCKET)` goes
      uncaught. `WEBSOCKET_XHR`, `@Push`'s default, `LONG_POLLING` and `SERVER_SENT_EVENTS` work.
@@ -27,6 +23,9 @@ depends on the jar. Left, in this order; then delete this file.
      `ui.beforeClientResponse`.
    - **A park without a modal leaves a component's event half-done**: `parkAndAwait` on a progress
      bar lets clicks into a `Grid` whose selection code is parked mid-event.
+   - **A listener's failure** reaches the `ErrorHandler` without its component and fires no
+     `RpcInvocationFailedEvent`; `RpcInvocationEndedEvent` fires at the first park
+     (`D_blocking_listeners`).
    - **A UI fiber per invocation** - `Grid`'s `setRequestedRange`, an `EAGER` text field, a poll: a
      virtual thread under loom, a handoff to a pool thread under `platform-thread-runner.md`.
    - **Karibu tests** install the interceptor, as `DemoTest` does, saying "only with the listeners
@@ -34,4 +33,4 @@ depends on the jar. Left, in this order; then delete this file.
      `KaribuConfig.setClientInvocationInterceptor((invocation, proceed) -> UIFibers.runUntilPark(proceed))`
      before `MockVaadin.setup()`, whose first navigation is an invocation too, and `DIRECT` again
      after `tearDown()`, a global; after a dialog's answer, a `clientRoundtrip()` resumes the listener.
-4. **APPROACHES.md**: the hook as one more way to block a listener.
+3. **APPROACHES.md**: the hook as one more way to block a listener.
