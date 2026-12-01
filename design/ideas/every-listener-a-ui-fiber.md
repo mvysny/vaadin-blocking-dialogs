@@ -50,18 +50,23 @@ their order, and `D_input_exclusion` holds.
   - A component's own event firing is left half-done. A modal bounds that, the UI inert while it is
     open; a park without one - `parkAndAwait` on a progress bar - lets clicks into a `Grid` whose
     selection code is parked mid-event.
-- **Explicit calls change meaning.** `runUntilPark(body)` in a listener now runs inline
-  (`D_run_until_park`): it returns when `body` ends, not at its first park, so SB-Emulators'
-  epilogue waits for the dialog. `runLater` keeps its meaning.
+- **An explicit `runUntilPark` takes its inline branch.** A listener now runs in a UI fiber, so
+  `runUntilPark(body)` there runs `body` inline to its end, as its javadoc promises: the listener's
+  next line runs once the user answers, not at the first park. SB-Emulators' epilogue
+  (`D_run_until_park`) then misses the response that shows the dialog, unless it moves into
+  `ui.beforeClientResponse`; and Karibu, wrapping nothing, still returns at the first park
+  (`Q_karibu`). `runLater` keeps its meaning.
 - **Every invocation pays for a UI fiber** - `Grid`'s `setRequestedRange`, an `EAGER` text field, a
   poll: a virtual thread under loom, a handoff to a pool thread under `platform-thread-runner.md`.
   It can't be lazy: a stack already running can't move into a UI fiber.
 
 ## What it doesn't reach
 
-- **`@Push(transport = WEBSOCKET)`**: `PushHandler` makes its own `ServerRpcHandler`
-  (`R_rpc_dispatch`). Refuse it loudly, as `SessionLockCheck` refuses an unwrapped lock
-  (`Q_websocket_gate`).
+- **`@Push(transport = WEBSOCKET)`**: `PushHandler` makes its own `ServerRpcHandler`, while the
+  client still sends over XHR until the socket connects (`R_rpc_dispatch`) - some listeners wrapped,
+  some not. Refused loudly, as `SessionLockCheck` refuses an unwrapped lock (`Q_websocket_gate`).
+  Every other transport - `WEBSOCKET_XHR`, `@Push`'s default, `LONG_POLLING`, `SERVER_SENT_EVENTS` -
+  sends through the hook.
 - **What isn't RPC**: upload and download handlers, a first page load the bootstrap renders eagerly,
   a background thread's `ui.access`, attach and detach fired outside a listener. They keep calling
   `runLater` / `UIFibers.access`, and `checkInUIFiber`'s message still says so.
@@ -90,5 +95,5 @@ with an app's own UI subclass. Leaning: keep it explicit.
   a late answer through a push?
 - **`Q_karibu`** - where the `_click()`-inside-`runUntilPark` helper lives: the API's test fixtures,
   or Karibu itself?
-- **`Q_websocket_gate`** - refuse `WEBSOCKET` at UI init, reading
-  `ui.getPushConfiguration().getTransport()`, or also catch a later `setTransport(WEBSOCKET)`?
+- **`Q_websocket_gate`** - a `UIInitListener` reading `ui.getPushConfiguration().getTransport()`
+  sees `@Push`'s (`R_rpc_dispatch`); also catch the app's own later `setTransport(WEBSOCKET)`?

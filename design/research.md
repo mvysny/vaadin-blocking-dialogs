@@ -183,8 +183,12 @@ above and cut the fat — a marker already says where a claim came from.
 - Request handlers added through `ServiceInitEvent.addRequestHandler()` run before the built-in
   ones: `VaadinService.init` appends them, then reverses the list. **[src]**
 - With `@Push(transport = WEBSOCKET)` client messages arrive in `PushHandler`'s private
-  `receiveCallback`, which calls `new ServerRpcHandler()` itself. The default, `WEBSOCKET_XHR`, sends
-  them through `UidlRequestHandler`. **[src]**
+  `receiveCallback`, which calls `new ServerRpcHandler()` itself. **[src]**
+- The client picks per message: the socket once connected over `websocket` without
+  `alwaysXhrToServer`, else an XHR to `UidlRequestHandler` - so `WEBSOCKET` before its socket
+  connects or after a fallback, and always `WEBSOCKET_XHR` (the default), `LONG_POLLING` and 25.3's
+  `SERVER_SENT_EVENTS`. **[src]**
+- `@Push`'s transport is set before `UIInitEvent` fires. **[src]**
 - `UI.browserNavigate` answers the client router (`serverConnected` / `serverPaused`) only once
   `renderViewForRoute`, and every `BeforeLeave` / `BeforeEnter` observer with it, has returned. **[src]**
 - A modal makes the UI element inert (`UIInternals.updateInert`), and `AbstractRpcInvocationHandler`
