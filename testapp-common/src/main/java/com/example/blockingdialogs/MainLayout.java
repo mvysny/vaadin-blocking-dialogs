@@ -31,7 +31,8 @@ public class MainLayout extends AppLayout {
                 new SideNavItem("Delete files", DeleteFilesView.class),
                 new SideNavItem("Import", ImportView.class),
                 new SideNavItem("F5", RefreshView.class),
-                new SideNavItem("Edge cases", EdgeCasesView.class));
+                new SideNavItem("Edge cases", EdgeCasesView.class),
+                new SideNavItem("Leave?", LeaveView.class));
         addToDrawer(nav);
     }
 }

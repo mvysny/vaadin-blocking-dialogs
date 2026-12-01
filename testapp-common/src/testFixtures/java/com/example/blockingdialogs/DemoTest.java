@@ -67,8 +67,9 @@ public abstract class DemoTest {
 
     @Test
     public void everyRouteRenders() {
+        // LeaveView last: leaving it asks, which needs a UI fiber
         for (Class<? extends Component> view : List.of(SaveChangesView.class, DeleteFilesView.class,
-                ImportView.class, RefreshView.class, EdgeCasesView.class)) {
+                ImportView.class, RefreshView.class, EdgeCasesView.class, LeaveView.class)) {
             UI.getCurrent().navigate(view);
             _assertOne(view);
             _assertOne(PushClock.class);
@@ -113,5 +114,9 @@ public abstract class DemoTest {
 
     @Nested
     public class EdgeCases extends EdgeCasesTests {
+    }
+
+    @Nested
+    public class Leave extends LeaveTests {
     }
 }

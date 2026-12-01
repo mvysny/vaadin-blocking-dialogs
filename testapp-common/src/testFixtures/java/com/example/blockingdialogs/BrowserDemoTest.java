@@ -15,6 +15,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -26,6 +27,7 @@ import org.vaadin.addons.dramafinder.element.ConfirmDialogElement;
 import org.vaadin.addons.dramafinder.element.DialogElement;
 import org.vaadin.addons.dramafinder.element.NotificationElement;
 import org.vaadin.addons.dramafinder.element.ProgressBarElement;
+import org.vaadin.addons.dramafinder.element.SideNavigationItemElement;
 
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -174,6 +176,40 @@ public abstract class BrowserDemoTest extends AbstractBasePlaywrightIT {
         page.reload();
         confirmDialog(page, "Press F5 now, then answer.").confirm();
         expectFiberLog("F5: answered Yes, in the reloaded UI");
+    }
+
+    @Test
+    @Disabled("the client router shows loading until the dialog is answered, so DramaFinder's wait"
+            + " after the click times out; see design/ideas/every-listener-a-ui-fiber.md, step C")
+    public void yesInABeforeLeaveObserverLeaves() {
+        navigate(LeaveView.class);
+        SideNavigationItemElement.getByLabel(page, "Delete files").navigate();
+        confirmDialog(page, "Leave without saving?").confirm();
+        assertAt(DeleteFilesView.class);
+        assertThat(page.locator("h2")).hasText("Delete files");
+    }
+
+    @Test
+    @Disabled("No's postponement leaves the client router waiting, so the next click never asks;"
+            + " see design/ideas/every-listener-a-ui-fiber.md, step C")
+    public void noInABeforeLeaveObserverStays() {
+        navigate(LeaveView.class);
+        SideNavigationItemElement.getByLabel(page, "Delete files").navigate();
+        confirmDialog(page, "Leave without saving?").cancel();
+        assertAt(LeaveView.class);
+        // the client router isn't left waiting: the next click asks again
+        SideNavigationItemElement.getByLabel(page, "Delete files").navigate();
+        confirmDialog(page, "Leave without saving?").confirm();
+        assertAt(DeleteFilesView.class);
+    }
+
+    @Test
+    public void backAsksBeforeLeavingToo() {
+        SideNavigationItemElement.getByLabel(page, "Leave?").navigate();
+        assertAt(LeaveView.class);
+        page.goBack();
+        confirmDialog(page, "Leave without saving?").confirm();
+        assertAt(SaveChangesView.class);
     }
 
     @Test

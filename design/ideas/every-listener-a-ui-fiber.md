@@ -42,8 +42,23 @@ of every listener in the app, so it is opt-in: a jar of its own, on the API alon
   tests pass; only "Two UI fibers at once" still calls `runLater`, for its inner UI fiber. A click
   helper's failure - Karibu refusing a disabled button - now reaches the `ErrorHandler`, failing the
   test only at its end.
-- **Step C: a `BeforeLeaveObserver` that asks**, and a browser test clicking away from it
-  (`Q_navigation`).
+- **Step C, 2026-12-01: a `BeforeLeaveObserver` that asks** - `LeaveView`, "Leave without saving?",
+  `event.postpone()` on No - and browser tests clicking away from it (`Q_navigation`). Server-side
+  `navigate()` works both ways (Karibu). The client router's, a side-nav click or Back, half works:
+  - **Yes navigates**, once answered. But the router waits for `serverConnected` from the moment it
+    sends `ui-navigate` (`Flow.js` `flowNavigate`, `loadingStarted()`), so `connectionState` reads
+    `loading` all the while the dialog asks: the loading indicator runs, and DramaFinder's
+    wait-after-click times out at 30 s.
+  - **No strands the router.** A postponed navigation answers `serverPaused`, which stops the
+    indicator but resolves nothing; the next side-nav click queues behind it and never asks.
+    `ContinueNavigationAction.cancel()` would send `serverConnected(true)`, but only once the Router
+    has set its references, after the observer returns: called inside it, `cancel()` just clears the
+    postponement, and the navigation goes on.
+
+  Both are the hook's own: without it no client-router navigation runs in a UI fiber. Today's
+  blocking observer - a `ui.navigate()` from a wrapped listener - has no router waiting, and a No's
+  left-over postponement is cleared by the next navigation before its observers run
+  (`AbstractNavigationStateRenderer.handle`, `clearContinueNavigationAction`).
 
 **`runUntilPark`, not `runLater`.** `runLater` would run every listener after the response's UIDL
 is built: every change pushed, an app without `@Push` broken even where nothing parks,
