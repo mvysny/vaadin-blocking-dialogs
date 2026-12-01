@@ -6,9 +6,8 @@ is a `D_`. `## R_<slug> — <title>`, one claim per bullet, one provenance marke
 built on it says so). A claim is earned by its provenance, or by having cost real work to find
 out. Checked against Vaadin 25.2 and JDK 21 / 24 / 25; a version-sensitive claim names the version
 it was seen on. Cite by slug, `R_<slug>`, never by position; `grep '^## R_' design/research.md` is
-the index. The first entry is the ruler: every later one trims to its length — which is how long
-this file gets, so keep it short. When you have written an entry, re-read it against the one
-above and cut the fat — a marker already says where a claim came from.
+the index. When you have written an entry, re-read it against the one above for consistency; a
+marker already says where a claim came from, so the prose doesn't repeat it.
 
 ---
 

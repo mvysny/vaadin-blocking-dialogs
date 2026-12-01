@@ -7,9 +7,9 @@ the next person would otherwise redo (cited as its `R_`). Not an entry: windows 
 "because that's the trend", this red over that red, `get_foo` over `is_foo?`, the testing library,
 the CI host, a version bump — a comment at the site of the choice, or nothing; nothing about
 `design/` itself. Cite by slug, `D_<slug>`, never by position; `grep '^## D_' design/decisions.md`
-is the index. The first entry is the ruler: every later one trims to its length — which is how
-long this file gets, so keep it short. When you have written an entry, re-read it against the one
-above, open the doc comments it touches and cut what they already say, then cut the fat.
+is the index. An entry is as long as its question needs: every road not taken keeps all of its
+losing reasons. When you have written an entry, re-read it against the one above for consistency,
+and open the doc comments it touches and delete what they already say.
 
 ---
 
@@ -282,30 +282,51 @@ access task does.
 
 With `vaadin-blocking-listeners` each RPC invocation is a UI fiber that `runUntilPark` starts from
 the request thread; Karibu fires listeners from the test thread, past the RPC path
-(`R_rpc_dispatch`). So the test thread plays the request thread, `runUntilPark` as Karibu's
-`clientInvocationInterceptor` (`R_karibu_client_invocation`): each action returns at its first
-park, the dialog there for the test's next line. Why not the whole test in one UI fiber: the first
-blocking listener runs inline (`D_run_until_park`) and parks the test, waiting for a dialog only
-the test could answer; and `clientRoundtrip()` lets the lock go, which a UI fiber does only by
-parking. Why not wrap actions by hand: a project wraps what it remembers - a value change, a grid's
-helper slip through - and Karibu's refusals reach the `ErrorHandler`, failing the test at its end.
-Why not Karibu through the real RPC path: a rewrite of Karibu, whose point is the direct call. Why
-the app writes the lambda, not a listeners-jar method that won't compile without the jar: an app
-may not test with Karibu at all. The cost: installed without the jar, tests turn more lenient than
-production - a listener blocking without `runLater` passes.
+(`R_rpc_dispatch`). So the test thread plays the request thread, with `runUntilPark` as Karibu's
+`clientInvocationInterceptor` (`R_karibu_client_invocation`): each user action is its own UI fiber
+and returns at its first park, so the dialog is there for the test's next line to answer, and the
+test, in no UI fiber, waits for background threads as before. The hook is Karibu's own and knows
+nothing of UI fibers (karibu-testing#217), so it makes sense without this library. Why not the
+whole test in one UI fiber, a JUnit `InvocationInterceptor`: the first blocking listener runs
+inline in the test's own UI fiber (`D_run_until_park`) and parks it, the test waiting for a dialog
+only the test could answer; and a UI fiber lets go of the lock only by parking, which breaks
+`clientRoundtrip()`'s brief let-go. Why not wrap each action by hand, `runUntilPark(() ->
+_click(button))`: a project wraps only what it remembers, and Karibu's own helpers - a grid's, a
+combo box's, a menu's - and every value change slip through; and the wrap moves Karibu's refusals
+and a listener's failure before its first park into the UI fiber, so they reach the `ErrorHandler`
+and fail the test only at its end. Why not Karibu through the real RPC path, a UIDL invocation
+handed to `ServerRpcHandler`: production's behaviour exactly, `mSync`'s two steps included, but a
+rewrite of Karibu, whose point is the direct call. Why the app writes the lambda, rather than the
+listeners jar offering a method so that the line won't compile without the jar: an app may not
+test with Karibu at all, and the jar would gain an API that only Karibu tests call. The cost:
+installed without the jar, it makes tests more lenient than production - a listener blocking
+without `runLater` passes.
 
 ## D_blocking_listeners — Why does an opt-in jar run every client invocation in a UI fiber, hooked into Flow's RPC dispatch, rather than each listener calling `runLater`?
 
-A forgotten `runLater` shows only when the dialog throws "runs no UI fiber"; with the jar,
-`if (confirm("Delete?")) delete();` works in any listener as written. Flow's seam is the RPC
-dispatch (`R_rpc_dispatch`), added by a `VaadinServiceInitListener`, so it composes with any service
-subclass (`R_service_init_listeners`). Why `runUntilPark`, not `runLater`: `runLater` runs after the
-response is built - an app without `@Push` broken where nothing parks, `@ClientCallable` results
-late; `runUntilPark` keeps the invocations' order and `D_input_exclusion`. Why opt-in, the jar the
-switch (`D_spi_exactly_one`): every listener leaves the request thread, and its thread-locals with
-it. Why refuse `@Push(transport = WEBSOCKET)`: once its socket is up the client sends past the hook,
-some listeners wrapped and others not. Why not our own `UI.access()`, a UI subclass: every signal
-effect would turn into a UI fiber, and it clashes with the app's own. The cost: a UI fiber per
-invocation; Vaadin's own frames park too - the client router, paused while an observer asks, and a
-component's event half-fired unless a modal makes the UI inert; and an explicit `runUntilPark` in
-a listener runs inline (`D_run_until_park`).
+Wrapping each listener in `runLater` is tedious, and a forgotten wrap shows only when the dialog
+throws "runs no UI fiber"; with the jar, `if (confirm("Delete?")) delete();` works in any listener
+as written. Flow's seam is the RPC dispatch (`R_rpc_dispatch`), added through
+`ServiceInitEvent.addRequestHandler()` ahead of the built-in handler: it overrides no
+`VaadinService` method, so it composes with any service subclass - loom's, which overrides
+`getSessionLock` alone, and Spring's (`R_service_init_listeners`). Why `runUntilPark`, not
+`runLater`: `runLater` would run every listener after the response's UIDL is built - every change
+pushed, an app without `@Push` broken even where nothing parks, `@ClientCallable` results late;
+`runUntilPark` keeps the invocations' order and `D_input_exclusion`. Why not wrap only the
+listeners that park: a stack already running can't move into a UI fiber, so every invocation pays
+for one up front. Why opt-in, the jar's presence the switch as the runner's is
+(`D_spi_exactly_one`): it moves every listener of the app off the request thread, and the request's
+thread-locals other than Vaadin's stay behind (`D_request_in_ui_fiber`). Why refuse
+`@Push(transport = WEBSOCKET)` rather than wrap what still arrives over XHR before its socket
+connects (`R_rpc_dispatch`): some listeners would run in a UI fiber and others not, so it fails
+loudly at UI init, as `SessionLockCheck` refuses an unwrapped lock; the app's own later
+`setTransport(WEBSOCKET)` goes uncaught. Why not our own `UI.access()`, a UI subclass set through
+the `UI` init parameter: it would reach upload success callbacks, which Vaadin delivers through
+`ui.access()`, but it also turns every signal effect into a UI fiber, returns a `Future` done once
+the UI fiber is queued unless reimplemented, and clashes with the app's own UI subclass;
+`UIFibers.access(ui, body)` is it, explicitly. The cost: a UI fiber per invocation - `Grid`'s
+`setRequestedRange`, an `EAGER` text field, a poll; Vaadin's own frames park too - the client
+router's navigation while an observer asks, and a component's event, half-fired until the answer
+unless a modal makes the UI inert; and an explicit `runUntilPark` in a listener runs
+inline (`D_run_until_park`), so an epilogue after it misses the response that shows the dialog
+unless it moves into `ui.beforeClientResponse`.
