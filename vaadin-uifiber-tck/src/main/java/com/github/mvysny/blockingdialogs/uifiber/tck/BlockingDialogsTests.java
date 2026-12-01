@@ -16,6 +16,7 @@ import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.textfield.TextField;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -176,6 +177,35 @@ public abstract class BlockingDialogsTests {
             MockVaadin.clientRoundtrip();
             assertEquals(List.of("finally"), log);
             assertFalse(dialog.get().isOpened());
+        }
+    }
+
+    /**
+     * {@link TestViews.AskingView}, left by a navigation from a UI fiber - its observer blocking there.
+     */
+    @Nested
+    public class CancelNavigation {
+        @BeforeEach
+        public void navigate() {
+            UI.getCurrent().navigate(TestViews.AskingView.class);
+        }
+
+        @Test
+        public void staysOnNo() {
+            UIFibers.runLater(() -> UI.getCurrent().navigate(TestViews.OtherView.class));
+            _fireCancel(_get(ConfirmDialog.class));
+            MockVaadin.clientRoundtrip();
+            _assertOne(TestViews.AskingView.class);
+            _assertNone(TestViews.OtherView.class);
+        }
+
+        @Test
+        public void leavesOnYes() {
+            UIFibers.runLater(() -> UI.getCurrent().navigate(TestViews.OtherView.class));
+            _fireConfirm(_get(ConfirmDialog.class));
+            MockVaadin.clientRoundtrip();
+            _assertOne(TestViews.OtherView.class);
+            _assertNone(TestViews.AskingView.class);
         }
     }
 

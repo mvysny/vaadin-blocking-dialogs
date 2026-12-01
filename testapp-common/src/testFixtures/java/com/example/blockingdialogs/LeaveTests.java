@@ -11,7 +11,6 @@ import com.github.mvysny.kaributesting.v10.MockVaadin;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import static com.example.blockingdialogs.DemoTesting.awaitUntil;
@@ -41,8 +40,6 @@ public abstract class LeaveTests {
     }
 
     @Test
-    @Disabled("cancel() inside the observer only clears the postponement, so No leaves the page; see"
-            + " design/ideas/every-listener-a-ui-fiber.md, step C")
     public void noStays() {
         leaveFor(DeleteFilesView.class);
         _fireCancel(confirmDialog("Leave without saving?"));

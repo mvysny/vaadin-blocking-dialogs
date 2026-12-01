@@ -15,7 +15,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -191,8 +190,6 @@ public abstract class BrowserDemoTest extends AbstractBasePlaywrightIT {
     }
 
     @Test
-    @Disabled("cancel() inside the observer only clears the postponement, so No leaves the page; see"
-            + " design/ideas/every-listener-a-ui-fiber.md, step C")
     public void noInABeforeLeaveObserverStays() {
         navigate(LeaveView.class);
         SideNavigationItemElement.getByLabel(page, "Delete files").navigate();

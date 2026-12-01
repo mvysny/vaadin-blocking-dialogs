@@ -6,7 +6,12 @@
  */
 package com.github.mvysny.blockingdialogs.uifiber.tck;
 
+import com.github.mvysny.blockingdialogs.BlockingDialogs;
+import com.github.mvysny.blockingdialogs.ConfirmDialogOutcome;
+import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.html.Div;
+import com.vaadin.flow.router.BeforeLeaveEvent;
+import com.vaadin.flow.router.BeforeLeaveObserver;
 import com.vaadin.flow.router.PreserveOnRefresh;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.auth.AnonymousAllowed;
@@ -14,8 +19,8 @@ import jakarta.annotation.security.PermitAll;
 
 /**
  * The routes of the tests: somewhere to start, somewhere to navigate away to, a preserved view,
- * and a secured view with its login view - secured only where a test installs a
- * {@link com.vaadin.flow.server.auth.NavigationAccessControl}.
+ * a secured view with its login view - secured only where a test installs a
+ * {@link com.vaadin.flow.server.auth.NavigationAccessControl} - and a view that asks before it is left.
  */
 public final class TestViews {
     private TestViews() {
@@ -42,5 +47,21 @@ public final class TestViews {
     @Route("login")
     @AnonymousAllowed
     public static class LoginView extends Div {
+    }
+
+    /**
+     * Asks before it is left, blocking, and cancels the navigation unless the user confirms.
+     */
+    @Route("asking")
+    public static class AskingView extends Div implements BeforeLeaveObserver {
+        @Override
+        public void beforeLeave(BeforeLeaveEvent event) {
+            final ConfirmDialog dialog = new ConfirmDialog();
+            dialog.setText("Leave?");
+            dialog.setCancelable(true);
+            if (BlockingDialogs.showAndAwait(dialog) != ConfirmDialogOutcome.CONFIRM) {
+                BlockingDialogs.cancelNavigation(event);
+            }
+        }
     }
 }

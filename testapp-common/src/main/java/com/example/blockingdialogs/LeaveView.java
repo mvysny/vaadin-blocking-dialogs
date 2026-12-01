@@ -6,11 +6,11 @@
  */
 package com.example.blockingdialogs;
 
+import com.github.mvysny.blockingdialogs.BlockingDialogs;
 import com.vaadin.flow.component.html.H2;
 import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.router.BeforeLeaveEvent;
-import com.vaadin.flow.router.BeforeLeaveEvent.ContinueNavigationAction;
 import com.vaadin.flow.router.BeforeLeaveObserver;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
@@ -24,8 +24,8 @@ import com.vaadin.flow.router.Route;
 public class LeaveView extends VerticalLayout implements BeforeLeaveObserver {
     public LeaveView() {
         add(new H2("Leave?"),
-                new Paragraph("This page asks before you leave it: Vaadin's postpone(), then proceed() or"
-                        + " cancel() - with the dialog in between, rather than in its listeners."));
+                new Paragraph("This page asks before you leave it: its BeforeLeaveObserver blocks on a dialog,"
+                        + " and on No cancels the navigation - no postpone() and proceed() callbacks."));
         add(new TryThis("Click another page in the menu: No keeps you here, Yes takes you there.",
                 "The browser's Back button asks too."),
                 new SourceCode("Blocking", LeaveView.class, "blocking"));
@@ -34,11 +34,8 @@ public class LeaveView extends VerticalLayout implements BeforeLeaveObserver {
     // demo:begin blocking
     @Override
     public void beforeLeave(BeforeLeaveEvent event) {
-        final ContinueNavigationAction navigation = event.postpone();
-        if (Dialogs.confirm("Leave without saving?")) {
-            navigation.proceed();
-        } else {
-            navigation.cancel();
+        if (!Dialogs.confirm("Leave without saving?")) {
+            BlockingDialogs.cancelNavigation(event);
         }
     }
     // demo:end blocking

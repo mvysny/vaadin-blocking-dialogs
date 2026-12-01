@@ -9,8 +9,12 @@ package com.github.mvysny.blockingdialogs;
 import com.github.mvysny.blockingdialogs.uifiber.spi.Completable;
 import com.vaadin.flow.component.ComponentEvent;
 import com.vaadin.flow.component.ComponentEventListener;
+import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.confirmdialog.ConfirmDialog;
 import com.vaadin.flow.component.dialog.Dialog;
+import com.vaadin.flow.router.BeforeLeaveEvent;
+import com.vaadin.flow.router.BeforeLeaveEvent.ContinueNavigationAction;
+import com.vaadin.flow.router.BeforeLeaveObserver;
 import com.vaadin.flow.shared.Registration;
 import org.jspecify.annotations.Nullable;
 
@@ -102,6 +106,30 @@ public final class BlockingDialogs {
             dialog.close();
             listeners.forEach(Registration::remove);
         }
+    }
+
+    /**
+     * Cancels the navigation {@code event} is about, from a {@link BeforeLeaveObserver} - one that asked
+     * the user first included:
+     * <pre>{@code
+     * public void beforeLeave(BeforeLeaveEvent event) {
+     *     if (!Dialogs.confirm("Leave without saving?")) {
+     *         BlockingDialogs.cancelNavigation(event);
+     *     }
+     * }
+     * }</pre>
+     * The user stays, and a client-side navigation - a router link, Back - is told so. Use it rather
+     * than {@code event.postpone().cancel()}, which lets the navigation go ahead when called before the
+     * observer returns, as a blocking observer always does ({@code R_postponed_navigation}).
+     * <p>
+     * The navigation stays postponed until the response, and is cancelled then: by that time the
+     * Router has handed it the references {@code cancel()} needs, which it does once the observer
+     * returns.
+     */
+    public static void cancelNavigation(BeforeLeaveEvent event) {
+        final ContinueNavigationAction navigation = event.postpone();
+        final UI ui = event.getUI();
+        ui.beforeClientResponse(ui, context -> navigation.cancel());
     }
 
     /**

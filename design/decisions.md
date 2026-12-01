@@ -126,6 +126,18 @@ testapp shows the progress dialog. Why no `awaitInBackground(task)`, a `SwingWor
 dialog it is one line, `parkAndAwait` on `supplyAsync`, the result on the caller's stack where
 Swing's comes to `done()`; with one, the executor, the progress and Cancel are the app's.
 
+## D_cancel_navigation — Why `BlockingDialogs.cancelNavigation(event)`, rather than `postpone().cancel()` or a blocking observer interface of our own?
+
+A blocking `BeforeLeaveObserver` decides before it returns, and there Flow's `cancel()` lets the
+navigation through (`R_postponed_navigation`). So the helper postpones, and cancels in
+`beforeClientResponse`, once the Router has set the action's references. Why not our own observer
+interface - a `boolean canLeave(event)`, the postpone-proceed-cancel dance in a `default`
+`beforeLeave()`: it reads cleaner, but it is our shape, and Flow's maintainers lean to a new
+`event.cancel()` (vaadin/flow#21472, #10095); the helper mirrors that call, so moving to it is a
+one-line change. Why in the API, not `vaadin-blocking-listeners`: an observer runs in a UI fiber
+without the hook too, under a `ui.navigate()` from a UI fiber. It also mends #21472's own case, a
+`postpone().cancel()` that blocks on nothing.
+
 ## D_loom_servlet — Why does loom ship a servlet that registers nowhere, rather than install its session lock by itself?
 
 `getSessionLock()` is a protected method of `VaadinService`, so only a service subclass can wrap the

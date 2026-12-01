@@ -29,6 +29,12 @@ of every listener in the app, so it is opt-in: a jar of its own, on the API alon
 (`D_spi_exactly_one`). Named `vaadin-blocking-listeners`, for what the app gains; not
 `vaadin-uifiber-listeners`, since the `uifiber` modules are the runner side.
 
+**`runUntilPark`, not `runLater`.** `runLater` would run every listener after the response's UIDL
+is built: every change pushed, an app without `@Push` broken even where nothing parks,
+`@ClientCallable` results late. `runUntilPark` runs a listener that never parks to its end before
+returning, as today; one that parks gets its dialog into the click's own response. Invocations keep
+their order, and `D_input_exclusion` holds.
+
 ## The prototype
 
 `vaadin-blocking-listeners` (`BlockingListeners`), on in `testapp-loom`.
@@ -42,38 +48,19 @@ of every listener in the app, so it is opt-in: a jar of its own, on the API alon
   tests pass; only "Two UI fibers at once" still calls `runLater`, for its inner UI fiber. A click
   helper's failure - Karibu refusing a disabled button - now reaches the `ErrorHandler`, failing the
   test only at its end.
-- **Step C, 2026-12-01: a `BeforeLeaveObserver` that asks** - `LeaveView`, "Leave without saving?",
-  `event.postpone()` on No - and browser tests clicking away from it (`Q_navigation`). Server-side
-  `navigate()` works both ways (Karibu). The client router's, a side-nav click or Back, half works:
-  - **Yes navigates**, once answered. But the router waits for `serverConnected` from the moment it
-    sends `ui-navigate` (`Flow.js` `flowNavigate`, `loadingStarted()`), so `connectionState` reads
-    `loading` all the while the dialog asks: the loading indicator runs, and DramaFinder's
-    wait-after-click times out at 30 s. **Fixed:** a `ui-navigate` invocation whose UI fiber parks
-    gets `this.serverPaused()` on the UI's wrapper element, as `browserNavigate` sends for a
-    postponed navigation; the state reads `connected` while the dialog asks, and Yes still
-    navigates.
-  - **No strands the router.** A postponed navigation answers `serverPaused`, which stops the
-    indicator but resolves nothing; the next side-nav click queues behind it and never asks.
-    `ContinueNavigationAction.cancel()` would send `serverConnected(true)`, but only once the Router
-    has set its references, after the observer returns: called inside it, `cancel()` just clears the
-    postponement, and the navigation goes on - `action = event.postpone(); if (confirm(..))
-    action.proceed(); else action.cancel();` leaves the page on No (Karibu, 2026-12-01). Flow
-    expects an observer to return before the user answers; a blocking one is ours to bridge.
-    Flow knows: vaadin/flow#21472, `event.postpone().cancel()` in the observer, where the
-    maintainers lean to a new `event.cancel()` (also #10095); our use case commented there
-    2026-12-01. Until a release has it, the fallback: `if (!confirm(..)) event.postpone();`, the
-    hook cancelling a navigation whose UI fiber parked and that ended postponed.
-
-  Both are the hook's own: without it no client-router navigation runs in a UI fiber. Today's
-  blocking observer - a `ui.navigate()` from a wrapped listener - has no router waiting, and a No's
-  left-over postponement is cleared by the next navigation before its observers run
-  (`AbstractNavigationStateRenderer.handle`, `clearContinueNavigationAction`).
-
-**`runUntilPark`, not `runLater`.** `runLater` would run every listener after the response's UIDL
-is built: every change pushed, an app without `@Push` broken even where nothing parks,
-`@ClientCallable` results late. `runUntilPark` runs a listener that never parks to its end before
-returning, as today; one that parks gets its dialog into the click's own response. Invocations keep
-their order, and `D_input_exclusion` holds.
+- **Step C, 2026-12-01: a `BeforeLeaveObserver` that asks** - `LeaveView`'s "Leave without
+  saving?", left by a server-side `navigate()` (Karibu) and by a menu click or Back (browser). All
+  work, after two fixes for what a blocking observer upsets (`R_postponed_navigation`):
+  - **The loading indicator ran until the user answered**, the client router waiting from
+    `ui-navigate` on. The hook now sends `serverPaused()` when a `ui-navigate` invocation's UI fiber
+    parks, as `browserNavigate` does for a postponed navigation. The hook's own: without it no
+    client-router navigation runs in a UI fiber.
+  - **No couldn't cancel.** `postpone()` alone strands the client router; `postpone()`, then
+    `cancel()` after the dialog, leaves the page. Hence `BlockingDialogs.cancelNavigation(event)`
+    (`D_cancel_navigation`), in the API since a `ui.navigate()` from a UI fiber needs it too, until
+    Flow has an `event.cancel()` - vaadin/flow#21472, our use case commented there 2026-12-01.
+  - The No browser test takes 9 s: a cancelled client navigation leaves a flag set that DramaFinder
+    waits 2 s on after each action.
 
 ## What breaks
 
@@ -88,7 +75,7 @@ their order, and `D_input_exclusion` holds.
   waits for the answer:
   - `UI.browserNavigate` answers the client router only after the `BeforeLeave` observers return
     (`R_rpc_dispatch`): one that parks leaves the client router unanswered until the user answers.
-    Vaadin's own tool there is `event.postpone()` (`Q_navigation`).
+    Handled - step C: the hook pauses the router, `cancelNavigation` cancels.
   - `RpcInvocationEndedEvent` fires at the first park; a failure skips `RpcInvocationFailedEvent`,
     and its `ErrorEvent` loses the `StateNode` the `ErrorHandler` otherwise gets. Fixable: the hook
     reports the failure itself, the node in hand.
@@ -131,8 +118,5 @@ with an app's own UI subclass. Leaning: keep it explicit.
 
 ## Open questions
 
-- **`Q_navigation`** - wrap navigation (`navigation` RPCs and the UI's `ui-navigate` event) or leave
-  it out? Needs a browser probe of a parked `BeforeLeaveObserver`: does the client router cope with
-  a late answer through a push?
 - **`Q_karibu`** - where the `_click()`-inside-`runUntilPark` helper lives: the API's test fixtures,
   or Karibu itself?

@@ -213,6 +213,28 @@ above and cut the fat — a marker already says where a claim came from.
   in the client and is dropped as inert. **[verified 2026-12-01, Vaadin 25.3.7, Playwright 1.65.1's
   Chromium]**
 
+## R_postponed_navigation — `BeforeLeaveEvent.postpone()`: its action works only once the observer has returned
+
+- `postpone()` only stores a new `ContinueNavigationAction` in the event;
+  `AbstractNavigationStateRenderer.executeBeforeLeaveNavigation` hands it its references,
+  `setReferences(this, event)`, once `beforeLeave()` has returned still postponed. **[src, Vaadin
+  25.3.7]**
+- Without them, `proceed()` and `cancel()` both only clear the postponement, so the navigation goes
+  ahead: `cancel()` inside a blocking observer left the page. **[verified 2026-12-01, Vaadin 25.3.7,
+  Karibu]**
+- With them, `cancel()` sends the client router `serverConnected(true)` and the user stays;
+  `proceed()` sends `serverConnected(false)` and resumes the navigation. **[src]**
+- The client router shows loading from sending `ui-navigate` until `serverConnected` or
+  `serverPaused` (`Flow.js`, `flowNavigate`). `UI.browserNavigate` sends one once the observers
+  return: for a postponed navigation `serverPaused`, which stops the indicator and leaves the
+  navigation pending. **[src]**
+- The next navigation clears a left-over postponement before its observers run (`handle()`,
+  `clearContinueNavigationAction`). **[src]**
+- A prevented client navigation leaves `window.Vaadin.Flow.navigation` set - only `fireNavigated()`,
+  after a completed one, deletes it - so DramaFinder waits its 2 s navigation timeout after every
+  action until the next completed navigation. **[src, `Flow.tsx`; verified 2026-12-01, DramaFinder
+  2.2.4]**
+
 ## R_access_task_no_request — an access task sees no request; who copes with that
 
 - `VaadinService.runPendingAccessTasks` calls `CurrentInstance.clearAll()`, then
