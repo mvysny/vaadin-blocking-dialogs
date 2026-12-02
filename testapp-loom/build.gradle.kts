@@ -49,7 +49,7 @@ application {
 // The browser tests (BrowserDemoTest) start the app and drive it in Chromium: slow, so `test` leaves
 // them out and `browserTest` runs them alone.
 tasks.test {
-    useJUnitPlatform { excludeTags("browser") }
+    useJUnitPlatform { excludeTags("browser", "measure") }
 }
 // Chromium alone, into ~/.cache/ms-playwright
 val installBrowser = tasks.register<JavaExec>("installBrowser") {
@@ -67,4 +67,21 @@ tasks.register<Test>("browserTest") {
     dependsOn(installBrowser)
     // or DramaFinder's Playwright.create() installs Firefox and WebKit too
     environment("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")
+}
+
+// FiberCostTest prints what a UI fiber costs on this runner: alone, in a JVM whose heap is fixed and
+// pre-touched, so that the resident set grows only by what the runner allocates outside the heap
+tasks.register<Test>("measure") {
+    description = "Measures what a UI fiber costs on this runner."
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("measure") }
+    jvmArgs("-Xms1g", "-Xmx1g", "-XX:+AlwaysPreTouch", "-XX:NativeMemoryTracking=summary")
+    testLogging.showStandardStreams = true
+    outputs.upToDateWhen { false }
+    // ./gradlew :testapp-<runner>:measure -Dmeasure.parked=10000
+    for (count in listOf("measure.parked", "measure.runs")) {
+        System.getProperty(count)?.let { systemProperty(count, it) }
+    }
 }

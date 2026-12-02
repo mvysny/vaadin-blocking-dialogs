@@ -92,11 +92,13 @@ project, as the minimum. No WARN past some count of live fibers, for now.
 **A fresh platform thread per UI fiber**, daemon, named like loom's virtual threads: started by
 `runUntilFirstPark`, gone when `body` ends. Decided 2026-12-02 over a pool: loom starts a fresh
 thread per fiber too, so a thread-local left behind - the app's own, MDC, a missed
-`CurrentInstance` cleanup - never reaches the next fiber, where a pooled worker would carry it over.
+`CurrentInstance` cleanup - never reaches the next fiber, where a pooled worker would carry it over,
+as a pooled request thread already does. Kept 2026-12-02 after measuring; a pool is on ice in
+`platform-runner-thread-pool.md`.
 No bound either, so no exhausted pool blocking `runUntilFirstPark`'s caller forever. A start costs
-tens of microseconds, noise against a round trip; but under `vaadin-blocking-listeners` every
-listener is a fiber, so every click pays a thread start plus a handoff there and back - the
-prototype measures it.
+more than the "tens of microseconds" guessed - 125-210 µs measured, below - though still well
+under a network round trip; under `vaadin-blocking-listeners` every listener is a fiber, so every
+click pays it.
 
 **An interrupt wakes a parked worker as loom's does** (agreed 2026-12-02). The interrupting thread
 queues the worker's lend through `session.access` before `interrupt()` returns - a `Thread`
@@ -182,9 +184,32 @@ hand back - so only the fiber itself completes before a park, on its own `Comple
 keyed to the fiber would outlive that park: completing `c1` queues one, `c1.park()` returns at
 once, the fiber parks on `c2`, and the stale lend wakes it there with `c2` never completed.
 
-Still to do: the cost per parked fiber and per click (a thread start plus the handoff) measured on
-the testapp; the service-destroy cleanup, checked on a real Tomcat; `testapp-platform`'s browser
-tests as a CI job beside loom's; the README's section on this runner.
+### Measured (2026-12-02)
+
+`./gradlew :testapp-<runner>:measure` runs `FiberCostTest` (`testapp-common`'s test fixtures) on
+either runner, under Karibu, in a JVM with a fixed, pre-touched heap and native memory tracking;
+`-Dmeasure.parked=` sets the count. Each fiber parks in `BlockingDialogs.showAndAwait` a few frames
+below its body - a simple project's baseline, not a budget. On an 8-vCPU VM, JDK 25:
+
+| | platform | loom |
+|---|---|---|
+| per fiber parked on a dialog, outside the heap | 31-66 KB resident; 38-73 KB stack committed (NMT) | ~1 KB |
+| the same, heap live after GC, the dialog included | 15 KB | 18.5 KB |
+| address space reserved | 1 MB, the default `-Xss` | - |
+| a UI fiber that never parks - a click under `vaadin-blocking-listeners` | 125-210 µs | 1.3 µs |
+| a UI fiber parked once and woken | 185-200 µs | 4.7 µs |
+
+- **The committed stack falls with the count** - 66 KB each at 2,000 fibers, 31 KB at 10,000: the
+  first fibers run interpreted, in larger frames than the JIT's, and a page once touched stays
+  committed. The kernel's own memory per thread comes on top; RSS doesn't show it.
+- **Thread start is the time.** A throwaway benchmark on the same machine: a platform thread's
+  start + join 140-200 µs, a cached pool's submit + get 20-40 µs, a lend + hand back between two
+  live threads 18 µs, a virtual thread's start + join 20 µs. A pool would cut a click to ~40 µs.
+  The two runs of the table differ by 70%: the VM is noisy.
+- **Loom's 1.3 µs**: its first segment mounts on the caller's own thread, with no switch at all.
+
+Still to do: the service-destroy cleanup, checked on a real Tomcat; `testapp-platform`'s browser
+tests as a CI job beside loom's; the README's section on this runner, these numbers in it.
 
 ## Testing
 
