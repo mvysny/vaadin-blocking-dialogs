@@ -36,7 +36,11 @@ A wait belongs to a component — a dialog anchors its own answer — and that c
 the one signal every death of a wait sends: navigating away, closing the dialog, a session destroy
 and a tab close all detach it (`R_session_destroy_detaches`). A scope — a registry of parked UI fibers
 per UI or session, killed from outside — would duplicate that signal as state both runners keep
-in step, so there is none, and no backstop either. The verdict waits for the detaching UI's next
+in step, so there is none, and no backstop either. The one end no anchor sees is an undeploy, as a
+container may stop without destroying the sessions (`R_undeploy_sessions`): the platform runner,
+whose parked fibers are threads holding the app's class loader, keeps a set of its own live fibers,
+app-wide, and interrupts them at service destroy - a release of what only it holds, not a second
+signal ending waits; loom's parked fibers are garbage. The verdict waits for the detaching UI's next
 response, because F5 on a `@PreserveOnRefresh` route detaches the view before it re-attaches it
 (`R_preserve_migration`). Why not a `VaadinRequestInterceptor.requestEnd` hook for that verdict: it
 needs a `VaadinServiceInitListener` shipped in our jar, and still a fallback for a destroy outside a
@@ -44,8 +48,8 @@ request. Why no anchorless `parkAndAwait`: a wait that names no owner can only l
 interrupt at session destroy for a bare park: loom holds the lock through it
 (`D_loom_holds_the_lock`), so the destroy never runs, and the lock-hold watchdog has already named
 the line. The cost: a
-closed `@PreserveOnRefresh` tab is noticed only at heartbeat expiry — free under loom, a held worker
-thread under session-unlock.
+closed `@PreserveOnRefresh` tab is noticed only at heartbeat expiry — free under loom, a held
+thread under the platform runner.
 
 ## D_spi_exactly_one — Why is the runner found through `ServiceLoader`, exactly one, rather than handed in by the app?
 

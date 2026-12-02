@@ -11,12 +11,21 @@ import com.github.mvysny.blockingdialogs.uifiber.sessionlock.UIFiberSessionLock;
 import com.github.mvysny.blockingdialogs.uifiber.sessionlock.UIFiberVaadinServlet;
 import com.github.mvysny.blockingdialogs.uifiber.spi.Completable;
 import com.github.mvysny.blockingdialogs.uifiber.spi.UIFiberRunnerSpi;
+import com.vaadin.flow.server.VaadinService;
 import com.vaadin.flow.server.VaadinSession;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
@@ -34,13 +43,21 @@ import java.util.concurrent.locks.ReentrantLock;
  * itself - checked at session init by {@link SessionLockCheck}, and by every
  * {@link #runUntilFirstPark}.
  * <p>
- * Thread-safe, and stateless app-wide.
+ * Thread-safe. App-wide it keeps only the set of live UI fibers, which {@link ServiceDestroyCleanup}
+ * interrupts at an undeploy.
  */
 public final class PlatformUIFiberRunner implements UIFiberRunnerSpi {
+    private static final Logger log = LoggerFactory.getLogger(PlatformUIFiberRunner.class);
+
     /**
      * Numbers the UI fibers' threads: the runner never sees a UI to name them after.
      */
     private static final AtomicLong fiberCount = new AtomicLong();
+
+    /**
+     * Every UI fiber whose thread is alive.
+     */
+    private static final Set<Fiber> liveFibers = ConcurrentHashMap.newKeySet();
 
     /**
      * Called by {@link java.util.ServiceLoader}.
@@ -77,6 +94,41 @@ public final class PlatformUIFiberRunner implements UIFiberRunnerSpi {
                     + ", so it can't park");
         }
         return new WakeUp<>(((FiberThread) Thread.currentThread()).fiber);
+    }
+
+    /**
+     * Interrupts every live UI fiber of {@code service}, and waits up to {@code timeout} for their
+     * threads to end. A parked one wakes, its wait dies, and it unwinds as any died wait does - on
+     * the calling thread's lend if the session lock is free, as at an undeploy. A thread still alive
+     * after {@code timeout} is logged with its stack.
+     */
+    static void stopFibersOf(VaadinService service, Duration timeout) {
+        final List<Thread> interrupted = new ArrayList<>();
+        for (Fiber fiber : liveFibers) {
+            if (fiber.session.getService() == service) {
+                interrupted.add(fiber.thread);
+                try {
+                    fiber.thread.interrupt();
+                } catch (RuntimeException e) {
+                    log.error("Failed to unwind {}", fiber.thread, e);
+                }
+            }
+        }
+        final long deadline = System.nanoTime() + timeout.toNanos();
+        for (Thread thread : interrupted) {
+            final long left = deadline - System.nanoTime();
+            try {
+                thread.join(Math.max(1, TimeUnit.NANOSECONDS.toMillis(left)));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            if (thread.isAlive()) {
+                final Throwable where = new Throwable(thread + " is still running");
+                where.setStackTrace(thread.getStackTrace());
+                log.warn("A UI fiber outlived its service's destroy, holding the app's class loader", where);
+            }
+        }
     }
 
     /**
@@ -136,6 +188,7 @@ public final class PlatformUIFiberRunner implements UIFiberRunnerSpi {
                     // before the hand back: the lender may release the lock the moment it's back
                     UIFiberSessionLock.exitUIFiber();
                     handBack();
+                    liveFibers.remove(this);
                 }
             });
         }
@@ -144,11 +197,15 @@ public final class PlatformUIFiberRunner implements UIFiberRunnerSpi {
          * Starts the fiber, lending it the calling thread's lock, and returns once it parks or ends.
          */
         void start() {
+            liveFibers.add(this);
             state.lock();
             try {
                 fibersTurn = true;
                 thread.start();
                 awaitHandBack();
+            } catch (RuntimeException | Error e) {
+                liveFibers.remove(this);
+                throw e;
             } finally {
                 state.unlock();
             }

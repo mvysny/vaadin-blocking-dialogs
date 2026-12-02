@@ -6,21 +6,29 @@
  */
 package com.github.mvysny.blockingdialogs.uifiber.platform;
 
+import com.github.mvysny.blockingdialogs.BlockingDialogs;
+import com.github.mvysny.blockingdialogs.UIFibers;
 import com.github.mvysny.blockingdialogs.uifiber.sessionlock.MockUIFiberServlet;
 import com.github.mvysny.blockingdialogs.uifiber.spi.Completable;
+import com.github.mvysny.blockingdialogs.uifiber.tck.SessionLockTesting;
 import com.github.mvysny.blockingdialogs.uifiber.tck.UIFiberRunnerTck;
 import com.github.mvysny.kaributesting.v10.MockVaadin;
 import com.github.mvysny.kaributesting.v10.Routes;
+import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.server.VaadinSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * What only the platform runner does - the races of its lend handshake - driven through the SPI
@@ -106,6 +114,33 @@ public class PlatformUIFiberRunnerTest {
         wakeUp.complete("value");
         MockVaadin.clientRoundtrip();
         assertEquals(List.of("value, flag true"), log);
+    }
+
+    /**
+     * An undeploy that keeps the sessions detaches no anchor: the service's destroy - with the session
+     * lock free, as at an undeploy - unwinds the fiber parked on a dialog, on the destroying thread,
+     * and its thread ends.
+     */
+    @Test
+    public void aServiceDestroyUnwindsAParkedFiber() throws Exception {
+        final Dialog dialog = new Dialog();
+        UIFibers.runUntilPark(() -> {
+            fiber.set(Thread.currentThread());
+            try {
+                BlockingDialogs.showAndAwait(dialog, new CompletableFuture<>());
+            } finally {
+                log.add("unwound, dialog opened: " + dialog.isOpened());
+            }
+        });
+        assertTrue(dialog.isOpened());
+
+        final long start = System.nanoTime();
+        SessionLockTesting.withSessionLockReleased(() -> session.getService().destroy());
+        assertTrue(Duration.ofNanos(System.nanoTime() - start).compareTo(ServiceDestroyCleanup.TIMEOUT) < 0,
+                "the destroy waited out its timeout");
+        assertEquals(List.of("unwound, dialog opened: false"), log);
+        fiber.get().join(Duration.ofSeconds(5));
+        assertFalse(fiber.get().isAlive());
     }
 
     private final AtomicReference<Thread> fiber = new AtomicReference<>();

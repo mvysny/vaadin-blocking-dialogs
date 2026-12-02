@@ -116,19 +116,22 @@ detaches, and it unwinds through `WaitDiedException`; session destroy and tab cl
 expiry (~15 min by default), its worker held until then - accepted 2026-12-02 with no mechanism of
 its own: loom waits just as long, paying in heap where this runner pays in a thread.
 
-**Service destroy interrupts every live worker of the service** (agreed 2026-12-02). A parked
-worker is a GC root, where loom's parked virtual thread is plain heap reachable only from the
-session; an undeploy that persists sessions rather than destroying them (Tomcat's `StandardManager`
-default) detaches no anchor, so the workers and the webapp classloader would leak, Tomcat warning.
-So a `VaadinServiceInitListener` in `META-INF/services` (as `SessionLockCheck`) adds a
-service-destroy listener that interrupts them, and the interrupt path above does the rest. That
-takes a set of live fibers in the runner - not the per-UI or per-session registry `D_anchored_wait`
-rejects as a second signal ending waits, but a release of threads only this runner has, at an event
-no anchor sees; `D_anchored_wait` gets that clause at graduation. Not a session hook: session
-destroy already reaches a worker through its anchor, and passivation is container-specific -
-Tomcat's `StandardManager` passivates before persisting, Jetty's default session cache does neither
-on stop (both from memory, unverified) - while servlet destroy runs on every undeploy. Verified on
-a real Tomcat after the prototype.
+**Service destroy interrupts every live worker of the service** (agreed 2026-12-02, implemented
+the same day: `ServiceDestroyCleanup`). A parked worker is a GC root, where loom's parked virtual
+thread is plain heap reachable only from the session; an undeploy that stops without destroying the
+sessions detaches no anchor, so the workers and the webapp classloader would leak. Jetty under
+Vaadin Boot does exactly that, and Tomcat when it persists sessions (`R_undeploy_sessions`). So a
+`VaadinServiceInitListener` in `META-INF/services` (as `SessionLockCheck`) adds a service-destroy
+listener that interrupts them and waits up to 5 s for their threads, WARNing with the stack of any
+left; the interrupt path above does the rest, the destroying thread lending, as the session lock is
+free. That takes a set of live fibers in the runner - `D_anchored_wait` now says why it isn't the
+registry it rejects. Not a session hook: session destroy already reaches a worker through its
+anchor, and passivation is container-specific, while servlet destroy runs on every undeploy -
+first, before Tomcat's session manager stops.
+
+Checked: `PlatformUIFiberRunnerTest.aServiceDestroyUnwindsAParkedFiber` under Karibu, and
+`PlatformUndeployTest` on real Jetty - a dialog open in Chromium, the server stopped, the fiber's
+thread gone; both fail with the listener unregistered. Tomcat by its source, not by a run.
 
 ## The prototype
 
@@ -143,8 +146,7 @@ which both runners share (`D_shared_session_lock`).
   fixture `MockVirtualThreadAwareServlet` - changes the package and little else, so a `diff`
   against loom's shows what a shared version must abstract.
 - **Scope**: the module `vaadin-uifiber-platform` with `PlatformUIFiberRunner` and a
-  `PlatformTckTest` - the TCK is the oracle; then a testapp and its browser test. The
-  service-destroy cleanup waits.
+  `PlatformTckTest` - the TCK is the oracle; then a testapp and its browser test.
 - **A blocker** is the TCK failing in a way only an SPI change fixes, or a Vaadin path on the
   worker that loom's pretend mode never met. The lock is an unlikely place for one: loom already
   runs pretend mode on a thread other than the lock's owner - a virtual thread is a different
@@ -208,8 +210,8 @@ below its body - a simple project's baseline, not a budget. On an 8-vCPU VM, JDK
   The two runs of the table differ by 70%: the VM is noisy.
 - **Loom's 1.3 µs**: its first segment mounts on the caller's own thread, with no switch at all.
 
-Still to do: the service-destroy cleanup, checked on a real Tomcat; `testapp-platform`'s browser
-tests as a CI job beside loom's; the README's section on this runner, these numbers in it.
+Still to do: `testapp-platform`'s browser tests as a CI job beside loom's; the README's section on
+this runner, these numbers in it.
 
 ## Testing
 

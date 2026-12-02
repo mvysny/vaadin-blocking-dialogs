@@ -12,6 +12,7 @@ dependencies {
     api(project(":vaadin-uifiber-spi"))
     // the session lock a UI fiber co-owns, and the servlet that installs it - the app subclasses it
     api(project(":vaadin-uifiber-sessionlock"))
+    implementation(libs.slf4j.api)
 
     // the app brings its own Vaadin, 24+: the floor, so that a call newer than that doesn't compile
     compileOnly(libs.vaadin.floor.core)

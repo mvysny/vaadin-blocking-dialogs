@@ -130,6 +130,21 @@ marker already says where a claim came from, so the prose doesn't repeat it.
   listeners see the closing UI as `UI.getCurrent()`, whichever tab's request reaps it. **[src, Vaadin
   25.3.0]**
 
+## R_undeploy_sessions — stopping a webapp: the servlets go first, and the sessions may never be destroyed
+
+- Tomcat's `StandardContext.stopInternal` stops the servlets - `VaadinServlet.destroy()`, so the
+  `VaadinService`'s destroy listeners - before the filters, the session manager, the application
+  listeners and the class loader: at service destroy every session is still live, its lock usable.
+  **[src, Tomcat 11.0.29]**
+- Tomcat's `StandardManager` persists sessions on stop only with a `pathname`, `null` by default:
+  then it passivates and serializes each, and expires it with `expire(false)`, which fires no
+  `sessionDestroyed` and no `valueUnbound` - so Vaadin never destroys the session. Without a
+  `pathname` it `expire()`s each with notification, after the servlets are gone. **[src, Tomcat
+  11.0.29]**
+- Jetty, as Vaadin Boot 13.8 runs it, stops without destroying the sessions: a UI fiber parked on a
+  dialog stays parked past the server's stop. **[verified 2026-12-02, Jetty 12.1.15 —
+  `PlatformUndeployTest` with `ServiceDestroyCleanup` unregistered]**
+
 ## R_vt_unmount_ends_segment — loom: every unmount returns a virtual thread's continuation to its carrier, not only a park
 
 - `VirtualThread.runContinuation` returns at *any* unmount — a socket read (a JDBC query),
