@@ -20,7 +20,8 @@ public final class Main {
      * @return the demo, not yet started; the browser tests start it too.
      */
     public static VaadinBoot newApp() {
-        return new VaadinBoot()
-                .useVirtualThreadsIfAvailable(false);  // the loom runner needs platform request threads
+        // virtual request threads, Vaadin Boot's default: one waits while a platform thread carries the
+        // UI fiber's segment
+        return new VaadinBoot();
     }
 }

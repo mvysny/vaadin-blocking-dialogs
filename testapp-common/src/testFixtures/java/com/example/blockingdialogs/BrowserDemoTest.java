@@ -37,6 +37,7 @@ import java.util.regex.Pattern;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.vaadin.addons.dramafinder.element.query.ElementQueries.find;
 
 /**
@@ -112,6 +113,15 @@ public abstract class BrowserDemoTest extends AbstractBasePlaywrightIT {
         prompt.find(ButtonElement.class).withText("OK").single().click();  // notes.txt, which exists
         confirmDialog(page, "notes.txt exists. Overwrite?").confirm();
         NotificationElement.getByText(page, "Saved notes.txt and closed").assertOpen();
+    }
+
+    @Test
+    public void virtualThreadsServeTheRequests() {
+        // Vaadin Boot's default on JDK 21+: so every UI fiber here is lent by a virtual request thread
+        click(page, "Close");
+        confirmDialog(page, "Save changes before closing?").cancel();
+        assertTrue(RequestThreads.onVirtual() > 0, "no UIDL request reached a virtual thread");
+        assertEquals(0, RequestThreads.onPlatform(), "a UIDL request reached a platform thread");
     }
 
     @Test

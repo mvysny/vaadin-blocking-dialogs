@@ -75,7 +75,6 @@ holds a platform thread per waiting dialog.
 |---|---|---|
 | Java at runtime | 24+ | 17+ |
 | JVM flags | `--add-opens java.base/java.lang=ALL-UNNAMED` | none |
-| HTTP requests served by | platform threads | any threads, virtual ones too |
 | A waiting dialog holds, beside the heap | about 1 KB | a platform thread: 30-70 KB of stack, and a kernel thread |
 | A waiting dialog holds in the heap, the dialog included | 18.5 KB | 15 KB |
 | Starting a UI fiber - every click under `vaadin-blocking-listeners` | 1.3 µs | 125-210 µs, a thread start |
@@ -111,6 +110,9 @@ protected Lock getSessionLock(WrappedSession wrappedSession) {
 ```
 Without it, every session's first request fails with an `Error` naming the fix.
 
+HTTP requests may be served by platform or virtual threads, under either runner - checked in
+Vaadin Boot's embedded Jetty, which serves them from virtual threads by default.
+
 The loom runner additionally needs:
 
 - **Java 24+ at runtime** (it compiles for Java 21). On Java 21-23 a virtual thread that blocks
@@ -120,12 +122,8 @@ The loom runner additionally needs:
   `-Dblockingdialogs.uifiber.loom.allowPinningJdk=true`.
 - **`--add-opens java.base/java.lang=ALL-UNNAMED`** on the JVM: the runner reflects into the JDK
   to run virtual threads on Vaadin's UI "thread" ([JDK-8308541](https://bugs.openjdk.org/browse/JDK-8308541)).
-- **HTTP requests served by platform threads**, not virtual ones - with Vaadin Boot,
-  `new VaadinBoot().useVirtualThreadsIfAvailable(false)`. Virtual request threads are not verified
-  yet: there a platform thread carries each step of a UI fiber while the request thread waits.
 
-The platform runner needs nothing more. Its HTTP requests may be served by virtual threads, as
-checked in Vaadin Boot's embedded Jetty.
+The platform runner needs nothing more.
 
 `vaadin-blocking-listeners` additionally needs:
 

@@ -164,6 +164,15 @@ marker already says where a claim came from, so the prose doesn't repeat it.
 - Of the default `-Xss`, 1 MB, only what is touched is committed; the rest is reserved address
   space. **[verified 2026-12-02, JDK 25, native memory tracking]**
 
+## R_jetty_virtual_requests — Vaadin Boot's Jetty serves every UIDL request on a virtual thread
+
+- Vaadin Boot by default, on JDK 21+, hands Jetty's `QueuedThreadPool` a
+  `newVirtualThreadPerTaskExecutor()` as its virtual-threads executor;
+  `useVirtualThreadsIfAvailable(false)` leaves it out. **[src, Vaadin Boot 13.8]**
+- So configured, Jetty served every UIDL request of the demo's browser tests - each click, each
+  value change, with `@Push` over `WEBSOCKET_XHR` - on a virtual thread. **[verified 2026-12-02,
+  Jetty 12.1.15, Vaadin 25.3.7, JBR 25.0.4 — `RequestThreads` in `BrowserDemoTest`]**
+
 ## R_vt_unmount_ends_segment — loom: every unmount returns a virtual thread's continuation to its carrier, not only a park
 
 - `VirtualThread.runContinuation` returns at *any* unmount — a socket read (a JDBC query),

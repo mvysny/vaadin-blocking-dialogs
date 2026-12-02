@@ -18,8 +18,8 @@ and open the doc comments it touches and delete what they already say.
 Blocking a Vaadin listener takes two things at once: the code parks until the user answers, and
 the session lock is released so the dialog reaches the browser and the answering click can be
 processed. Two mechanisms do that, and each pays what the other doesn't. Virtual threads park
-without holding a thread, but need JDK 24+ (`R_vt_pinning`), reflection into the JDK plus
-`--add-opens` (`R_vt_scheduler`) and platform request threads. A platform thread of its own per UI
+without holding a thread, but need JDK 24+ (`R_vt_pinning`) and reflection into the JDK plus
+`--add-opens` (`R_vt_scheduler`). A platform thread of its own per UI
 fiber needs none of that, but holds a thread per open dialog, and starts one for every UI fiber
 (`R_thread_cost`); it runs apart from the request thread, so the request can respond
 (`R_async_push_no_response`). Both run a fiber's segment while another thread holds the session
@@ -108,8 +108,8 @@ none of them anything. Why not make
 `runUntilPark` runs it inline, parks included. A different promise, a different name, as
 `UI.accessSynchronously` beside `UI.access`. Why loom mounts the first segment on the caller
 (`R_vt_scheduler`) rather than drain: a drain also runs the access tasks queued earlier; and a
-virtual caller, which can't mount it, waits while a platform thread carries the segment, rather
-than return early. Why check at startup and at every start that the JDK's `start()` submits on the
+virtual caller, which can't mount it - a virtual request thread (`R_jetty_virtual_requests`) - waits
+while a platform thread carries the segment, rather than return early. Why check at startup and at every start that the JDK's `start()` submits on the
 caller, rather than trust CI's JDKs: on an app's JDK that submits later or elsewhere, the first
 segment would run there without the session lock. So it mounts in place only on the starting
 thread, elsewhere queues as an access task, late but locked, and the runner throws. Why not run the UI fiber on

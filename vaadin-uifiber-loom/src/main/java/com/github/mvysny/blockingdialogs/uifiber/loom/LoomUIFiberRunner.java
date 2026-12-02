@@ -35,12 +35,9 @@ import java.util.concurrent.atomic.AtomicLong;
  *     itself - checked at session init by {@link SessionLockCheck}, and by every
  *     {@link #runUntilFirstPark};</li>
  *     <li>run on Java 24+ ({@link #ALLOW_PINNING_JDK} overrides that, checked at startup), with
- *     {@code --add-opens java.base/java.lang=ALL-UNNAMED};</li>
- *     <li>serve HTTP requests from platform threads - with Vaadin Boot,
- *     {@code useVirtualThreadsIfAvailable(false)}, until virtual ones are checked in a real
- *     container: there a platform thread carries each segment of a UI fiber while the request
- *     thread waits.</li>
+ *     {@code --add-opens java.base/java.lang=ALL-UNNAMED}.</li>
  * </ul>
+ * HTTP requests may come on virtual threads; see {@code mount()}.
  * A UI fiber holding the lock outside {@code park()} for long WARNs with its stack, which
  * {@code jstack} doesn't show; see {@link #LOCK_HOLD_WARN_SECONDS}.
  * <p>

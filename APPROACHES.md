@@ -189,9 +189,12 @@ is a heap object. The price is paid in the JDK:
   scheduler of our own (`R_vt_scheduler`).
 - **A servlet**, or a `getSessionLock()` override: the lock is owned by the thread carrying the
   virtual thread, and the virtual thread must count as its co-owner (`R_vt_lock_identity`).
-- **HTTP requests on platform threads**, until virtual ones are checked.
 
-*How we know:* the test suite every runner must pass, and loom's own tests. The
+HTTP requests may run on virtual threads: a continuation can't mount on one, so a platform thread
+carries the step while the virtual request thread waits, holding the lock.
+
+*How we know:* the test suite every runner must pass, loom's own tests, and the demo clicked
+through in Chromium, its requests served by virtual threads (`R_jetty_virtual_requests`). The
 [README](README.md#requirements) has the setup.
 
 ### 7. Pool thread, lent the lock through a `Condition` - an idea
@@ -221,15 +224,15 @@ ends, so nothing it leaves in a thread-local reaches the next. Loom runs this ve
 thread running its access task is itself virtual: a platform thread carries the step while the
 virtual thread waits, holding the lock.
 
-Against 6: no JDK floor of its own beyond the API's Java 17, no `--add-opens`, nothing pins, HTTP
-requests may run on virtual threads, and a waiting dialog shows in `jstack`. It keeps 6's servlet.
+Against 6: no JDK floor of its own beyond the API's Java 17, no `--add-opens`, nothing pins, and a
+waiting dialog shows in `jstack`. It keeps 6's servlet.
 The cost is one platform thread per open dialog, held while the user thinks - and for a tab closed
 on a `@PreserveOnRefresh` route, until the session notices the missed heartbeats, about 15 minutes
 by default - and a thread start for every piece of blocking code. HTTP threads are held only while
 a step runs, as by any listener.
 
 *How we know:* the test suite every runner must pass, the runner's own tests, and the demo clicked
-through in Chromium, its requests served by virtual threads. The
+through in Chromium, its requests served by virtual threads (`R_jetty_virtual_requests`). The
 [README](README.md#choosing-a-runner) has what it costs.
 
 ### 9. Kotlin coroutines
