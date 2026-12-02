@@ -27,7 +27,7 @@ tasks.named("check") { dependsOn(verifyDesignTripwires) }
 
 allprojects {
     group = "com.github.mvysny.vaadin-blocking-dialogs"
-    version = "0.2-SNAPSHOT"
+    version = "0.2"
 
     repositories {
         mavenCentral()

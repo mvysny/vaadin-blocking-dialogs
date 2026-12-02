@@ -32,11 +32,11 @@ with Gradle:
 
 ```kotlin
 dependencies {
-    implementation("com.github.mvysny.vaadin-blocking-dialogs:vaadin-blocking-dialogs:0.1")
+    implementation("com.github.mvysny.vaadin-blocking-dialogs:vaadin-blocking-dialogs:0.2")
     // or vaadin-uifiber-platform
-    implementation("com.github.mvysny.vaadin-blocking-dialogs:vaadin-uifiber-loom:0.1")
+    implementation("com.github.mvysny.vaadin-blocking-dialogs:vaadin-uifiber-loom:0.2")
     // optional: every listener may block as written
-    implementation("com.github.mvysny.vaadin-blocking-dialogs:vaadin-blocking-listeners:0.1")
+    implementation("com.github.mvysny.vaadin-blocking-dialogs:vaadin-blocking-listeners:0.2")
 }
 ```
 
@@ -46,19 +46,19 @@ or Maven:
 <dependency>
     <groupId>com.github.mvysny.vaadin-blocking-dialogs</groupId>
     <artifactId>vaadin-blocking-dialogs</artifactId>
-    <version>0.1</version>
+    <version>0.2</version>
 </dependency>
 <!-- or vaadin-uifiber-platform -->
 <dependency>
     <groupId>com.github.mvysny.vaadin-blocking-dialogs</groupId>
     <artifactId>vaadin-uifiber-loom</artifactId>
-    <version>0.1</version>
+    <version>0.2</version>
 </dependency>
 <!-- optional: every listener may block as written -->
 <dependency>
     <groupId>com.github.mvysny.vaadin-blocking-dialogs</groupId>
     <artifactId>vaadin-blocking-listeners</artifactId>
-    <version>0.1</version>
+    <version>0.2</version>
 </dependency>
 ```
 
