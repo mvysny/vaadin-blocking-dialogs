@@ -6,6 +6,7 @@
  */
 package com.github.mvysny.blockingdialogs.uifiber.loom;
 
+import com.github.mvysny.blockingdialogs.uifiber.sessionlock.UIFiberSessionLock;
 import com.github.mvysny.blockingdialogs.UIFibers;
 import com.github.mvysny.blockingdialogs.uifiber.tck.SessionLockTesting;
 import com.github.mvysny.kaributesting.v10.MockVaadin;
@@ -25,10 +26,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Taking the Vaadin session lock from a UI fiber's virtual thread, which without
- * {@link VirtualThreadAwareLock} deadlocks the session: the virtual thread can never win the lock
+ * {@link UIFiberSessionLock} deadlocks the session: the virtual thread can never win the lock
  * its own carrier holds, and the carrier waits for it holding the lock.
  */
-public class VirtualThreadAwareLockTest {
+public class LoomSessionLockTest {
     private List<Throwable> reportedErrors;
 
     @BeforeEach
@@ -79,7 +80,7 @@ public class VirtualThreadAwareLockTest {
         assertEquals(1, reportedErrors.size(), "expected exactly one error, got " + reportedErrors);
         final Throwable error = reportedErrors.get(0);
         assertInstanceOf(IllegalStateException.class, error);
-        assertEquals("The Vaadin session lock can't be fully unlocked from a UI virtual thread", error.getMessage());
+        assertEquals("The Vaadin session lock can't be fully unlocked from a UI fiber", error.getMessage());
     }
 
     /**
@@ -177,7 +178,7 @@ public class VirtualThreadAwareLockTest {
         final VaadinSession session = VaadinSession.getCurrent();
         final AtomicReference<Boolean> gotTheLock = new AtomicReference<>();
         UIFibers.runLater(() -> {
-            VirtualThreadAwareLock.exitUIVirtualThread();
+            UIFiberSessionLock.exitUIFiber();
             try {
                 gotTheLock.set(session.getLockInstance().tryLock(300, TimeUnit.MILLISECONDS));
             } catch (InterruptedException e) {

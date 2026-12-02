@@ -6,6 +6,7 @@
  */
 package com.github.mvysny.blockingdialogs.uifiber.platform;
 
+import com.github.mvysny.blockingdialogs.uifiber.sessionlock.MockUIFiberServlet;
 import com.github.mvysny.blockingdialogs.uifiber.spi.UIFiberRunnerSpi;
 import com.github.mvysny.blockingdialogs.uifiber.tck.UIFiberRunnerTck;
 import com.github.mvysny.kaributesting.v10.Routes;
@@ -63,7 +64,7 @@ public class PlatformTckTest extends UIFiberRunnerTck {
 
     @Override
     protected MockVaadinServlet createServlet(Routes routes) {
-        return new MockVirtualThreadAwareServlet(routes);
+        return new MockUIFiberServlet(routes);
     }
 
     @Override

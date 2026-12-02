@@ -31,7 +31,7 @@ import static com.github.mvysny.kaributesting.v10.LocatorJ._assertOne;
  * class LoomDemoTest extends DemoTest {
  *     @Override
  *     protected MockVaadinServlet createServlet(Routes routes) {
- *         return new MockVirtualThreadAwareServlet(routes);
+ *         return new MockUIFiberServlet(routes);
  *     }
  * }
  * }</pre>

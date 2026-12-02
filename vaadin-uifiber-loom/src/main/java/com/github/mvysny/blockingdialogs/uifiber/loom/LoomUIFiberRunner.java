@@ -6,6 +6,9 @@
  */
 package com.github.mvysny.blockingdialogs.uifiber.loom;
 
+import com.github.mvysny.blockingdialogs.uifiber.sessionlock.SessionLockCheck;
+import com.github.mvysny.blockingdialogs.uifiber.sessionlock.UIFiberSessionLock;
+import com.github.mvysny.blockingdialogs.uifiber.sessionlock.UIFiberVaadinServlet;
 import com.github.mvysny.blockingdialogs.uifiber.spi.Completable;
 import com.github.mvysny.blockingdialogs.uifiber.spi.UIFiberRunnerSpi;
 import com.vaadin.flow.server.VaadinSession;
@@ -28,7 +31,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * <p>
  * Registered in {@code META-INF/services}; app code calls {@code vaadin-blocking-dialogs}. The app must
  * <ul>
- *     <li>serve itself from a {@link LoomVaadinServlet}, or install {@link VirtualThreadAwareLock}
+ *     <li>serve itself from a {@link UIFiberVaadinServlet}, or install {@link UIFiberSessionLock}
  *     itself - checked at session init by {@link SessionLockCheck}, and by every
  *     {@link #runUntilFirstPark};</li>
  *     <li>run on Java 24+ ({@link #ALLOW_PINNING_JDK} overrides that, checked at startup), with
@@ -106,18 +109,18 @@ public final class LoomUIFiberRunner implements UIFiberRunnerSpi {
             throw new IllegalStateException(Thread.currentThread() + " doesn't hold the lock of " + session
                     + ", so it can't start a UI fiber there");
         }
-        if (VirtualThreadAwareLock.isUIVirtualThread()) {
+        if (UIFiberSessionLock.isUIFiber()) {
             throw new IllegalStateException(Thread.currentThread() + " runs a UI fiber, so it can't start"
                     + " another one: the new one would need the lock this one holds");
         }
-        final VirtualThreadAwareLock lock = VirtualThreadAwareLock.asVirtualThreadAware(session.getLockInstance());
+        final UIFiberSessionLock lock = UIFiberSessionLock.of(session.getLockInstance());
         final String name = "blocking-dialogs-ui-fiber-" + fiberCount.incrementAndGet();
         new SessionCarrier(session, lock, name, body).start();
     }
 
     @Override
     public <R> Completable<R> newCompletable(VaadinSession session) {
-        if (!VirtualThreadAwareLock.isUIVirtualThreadOf(session.getLockInstance())) {
+        if (!UIFiberSessionLock.isUIFiberOf(session.getLockInstance())) {
             throw new IllegalStateException(Thread.currentThread() + " isn't a running UI fiber of " + session
                     + ", so it can't park");
         }
@@ -219,16 +222,16 @@ public final class LoomUIFiberRunner implements UIFiberRunnerSpi {
         /**
          * @param lock {@code session}'s lock
          */
-        SessionCarrier(VaadinSession session, VirtualThreadAwareLock lock, String name, Runnable body) {
+        SessionCarrier(VaadinSession session, UIFiberSessionLock lock, String name, Runnable body) {
             this.session = session;
             fiber = LoomUtils.newVirtualThread(this, name, () -> {
                 releasing = false;
                 current.set(this);
-                VirtualThreadAwareLock.enterUIVirtualThread(lock);
+                UIFiberSessionLock.enterUIFiber(lock);
                 try {
                     body.run();
                 } finally {
-                    VirtualThreadAwareLock.exitUIVirtualThread();
+                    UIFiberSessionLock.exitUIFiber();
                     current.remove();
                 }
             });

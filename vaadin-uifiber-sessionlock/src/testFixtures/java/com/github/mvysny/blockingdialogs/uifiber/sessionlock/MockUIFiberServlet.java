@@ -4,7 +4,7 @@
  * Licensed under the Apache License, Version 2.0. See the LICENSE file in the
  * project root for the full license text.
  */
-package com.github.mvysny.blockingdialogs.uifiber.platform;
+package com.github.mvysny.blockingdialogs.uifiber.sessionlock;
 
 import com.github.mvysny.kaributesting.v10.Routes;
 import com.github.mvysny.kaributesting.v10.mock.MockService;
@@ -20,13 +20,13 @@ import kotlin.jvm.functions.Function0;
 import java.util.concurrent.locks.Lock;
 
 /**
- * Karibu's counterpart of {@link PlatformVaadinServlet}, which the platform runner needs:
+ * Karibu's counterpart of {@link UIFiberVaadinServlet}, which every UI fiber runner needs:
  * <pre>{@code
- * MockVaadin.setup(MockedUI::new, new MockVirtualThreadAwareServlet(routes));
+ * MockVaadin.setup(MockedUI::new, new MockUIFiberServlet(routes));
  * }</pre>
  */
-public class MockVirtualThreadAwareServlet extends MockVaadinServlet {
-    public MockVirtualThreadAwareServlet(Routes routes) {
+public class MockUIFiberServlet extends MockVaadinServlet {
+    public MockUIFiberServlet(Routes routes) {
         super(routes);
     }
 
@@ -50,7 +50,7 @@ public class MockVirtualThreadAwareServlet extends MockVaadinServlet {
 
         @Override
         protected Lock getSessionLock(WrappedSession wrappedSession) {
-            return VirtualThreadAwareLock.wrap(this, wrappedSession, super.getSessionLock(wrappedSession));
+            return UIFiberSessionLock.wrap(this, wrappedSession, super.getSessionLock(wrappedSession));
         }
     }
 }

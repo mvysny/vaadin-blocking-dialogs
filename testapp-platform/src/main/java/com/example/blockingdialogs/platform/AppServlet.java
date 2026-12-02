@@ -6,9 +6,9 @@
  */
 package com.example.blockingdialogs.platform;
 
-import com.github.mvysny.blockingdialogs.uifiber.platform.PlatformVaadinServlet;
+import com.github.mvysny.blockingdialogs.uifiber.sessionlock.UIFiberVaadinServlet;
 import jakarta.servlet.annotation.WebServlet;
 
 @WebServlet(urlPatterns = "/*", asyncSupported = true)
-public class AppServlet extends PlatformVaadinServlet {
+public class AppServlet extends UIFiberVaadinServlet {
 }

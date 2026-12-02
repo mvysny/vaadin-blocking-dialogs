@@ -6,6 +6,7 @@
  */
 package com.github.mvysny.blockingdialogs.uifiber.loom;
 
+import com.github.mvysny.blockingdialogs.uifiber.sessionlock.UIFiberSessionLock;
 import com.github.mvysny.blockingdialogs.UIFibers;
 import com.github.mvysny.blockingdialogs.uifiber.tck.SessionLockTesting;
 import com.github.mvysny.kaributesting.v10.MockVaadin;
@@ -70,7 +71,7 @@ public class LoomUIFiberRunnerTest {
                 messages.append(t.getMessage()).append('\n');
                 isError |= t.getClass() == Error.class;
             }
-            assertTrue(messages.toString().contains("LoomVaadinServlet"), messages.toString());
+            assertTrue(messages.toString().contains("UIFiberVaadinServlet"), messages.toString());
             assertTrue(isError, messages.toString());
         }
 
@@ -93,7 +94,7 @@ public class LoomUIFiberRunnerTest {
         @Test
         public void aStartSubmittedOffTheCallerWaitsForTheLock() throws InterruptedException {
             final LoomUIFiberRunner.SessionCarrier carrier = new LoomUIFiberRunner.SessionCarrier(session,
-                    VirtualThreadAwareLock.asVirtualThreadAware(session.getLockInstance()), "test-ui-fiber",
+                    UIFiberSessionLock.of(session.getLockInstance()), "test-ui-fiber",
                     () -> log.add("UI fiber"));
             final AtomicReference<Throwable> thrown = new AtomicReference<>();
             Thread.ofPlatform().start(() -> {

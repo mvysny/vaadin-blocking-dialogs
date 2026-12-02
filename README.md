@@ -18,6 +18,7 @@ doing it we know of: which work, which don't, and which this library implements.
 | `vaadin-blocking-dialogs` | The runner-neutral API your code is written against. |
 | `vaadin-blocking-listeners` | Optional, Vaadin 25+: runs every listener in a UI fiber, so it may block on a dialog as written. |
 | `vaadin-uifiber-spi` | The SPI a runner implements; your code never calls it. |
+| `vaadin-uifiber-sessionlock` | The session lock a UI fiber can take, and the servlet that installs it; every runner brings it along. |
 | `vaadin-uifiber-loom` | The virtual-thread runner, grown out of the [vaadin-loom](https://github.com/mvysny/vaadin-loom) prototype. |
 | `vaadin-uifiber-session-unlock` | Planned: parks an ordinary platform thread with the Vaadin session lock released - approach 8 in [APPROACHES.md](APPROACHES.md). |
 
@@ -68,23 +69,24 @@ what your code changes while it waits reaches the browser only with the user's n
 dialog opened straight from a click may still show, but one opened after a background job doesn't
 until the user clicks something.
 
+Every runner also needs its servlet, whose session lock a UI fiber can take while another thread
+holds it on the fiber's behalf. `UIFiberVaadinServlet` registers nowhere by itself; subclass it:
+```java
+@WebServlet(urlPatterns = "/*", asyncSupported = true)
+public class AppServlet extends UIFiberVaadinServlet {}
+```
+An app with a `VaadinService` subclass of its own - Spring's `SpringVaadinServletService` - or a
+mocked service in its UI unit tests routes the session lock through the wrapper instead:
+```java
+@Override
+protected Lock getSessionLock(WrappedSession wrappedSession) {
+    return UIFiberSessionLock.wrap(this, wrappedSession, super.getSessionLock(wrappedSession));
+}
+```
+Without it, every session's first request fails with an `Error` naming the fix.
+
 The loom runner additionally needs:
 
-- **Its servlet**, whose session lock a virtual thread can take. `LoomVaadinServlet` registers
-  nowhere by itself; subclass it:
-  ```java
-  @WebServlet(urlPatterns = "/*", asyncSupported = true)
-  public class AppServlet extends LoomVaadinServlet {}
-  ```
-  An app with a `VaadinService` subclass of its own - Spring's `SpringVaadinServletService` - or a
-  mocked service in its UI unit tests routes the session lock through the wrapper instead:
-  ```java
-  @Override
-  protected Lock getSessionLock(WrappedSession wrappedSession) {
-      return VirtualThreadAwareLock.wrap(this, wrappedSession, super.getSessionLock(wrappedSession));
-  }
-  ```
-  Without it, every session's first request fails with an `Error` naming the fix.
 - **Java 24+ at runtime** (it compiles for Java 21). On Java 21-23 a virtual thread that blocks
   inside a `synchronized` block deadlocks the session - see
   [JEP 491](https://openjdk.org/jeps/491) and [vaadin-loom#2](https://github.com/mvysny/vaadin-loom/issues/2) -

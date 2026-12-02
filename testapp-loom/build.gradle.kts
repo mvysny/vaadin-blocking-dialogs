@@ -32,7 +32,7 @@ dependencies {
 
     // the demo's tests, run here on the loom runner: LoomDemoTest extends DemoTest
     testImplementation(testFixtures(project(":testapp-common")))
-    testImplementation(testFixtures(project(":vaadin-uifiber-loom")))
+    testImplementation(testFixtures(project(":vaadin-uifiber-sessionlock")))
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

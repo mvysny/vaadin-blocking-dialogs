@@ -1,9 +1,8 @@
 # A UI fiber runner on platform threads, co-owning a lent session lock
 
-Approach 8 of `APPROACHES.md`: a pool platform thread *is* the UI fiber, and runs only while a
-thread holding the session lock lends it the lock and waits; a session-lock wrapper - loom's
-`VirtualThreadAwareLock` pretend mode, keyed to the worker - makes it the lock's co-owner
-meanwhile. Loom's guarantees on platform threads, without the continuation machinery: the
+Approach 8 of `APPROACHES.md`: a platform thread *is* the UI fiber, and runs only while a
+thread holding the session lock lends it the lock and waits; the session-lock wrapper it shares
+with loom - `UIFiberSessionLock`'s pretend mode - makes it the lock's co-owner meanwhile. Loom's guarantees on platform threads, without the continuation machinery: the
 "heavy-duty, no hacks" runner. Decided 2026-11-30 over approach 7, whose lock goes free at each
 handoff; that one lives on as a possible servlet-free mode in `condition-handoff-mode.md`, which
 holds only what differs from this file.
@@ -11,7 +10,7 @@ holds only what differs from this file.
 Graduates when the module lands: the founding reasoning to a `D_`, the lend flow to
 `design/architecture.md`, the rest to doc comments; APPROACHES.md's row 8 becomes "implemented".
 `D_pluggable_runner`'s "a platform thread … needs none of that" needs a rewrite then: this runner
-keeps loom's servlet. The module is `vaadin-uifiber-platform`, package
+keeps the servlet, shared with loom (`D_shared_session_lock`). The module is `vaadin-uifiber-platform`, package
 `com.github.mvysny.blockingdialogs.uifiber.platform` (decided 2026-12-02); the old name
 `vaadin-uifiber-session-unlock` becomes it in the README, `D_pluggable_runner`, `D_anchored_wait`,
 `D_run_until_park`, `D_loom_holds_the_lock` and `live-demo.md` - nothing here unlocks the session.
@@ -119,7 +118,7 @@ its own: loom waits just as long, paying in heap where this runner pays in a thr
 worker is a GC root, where loom's parked virtual thread is plain heap reachable only from the
 session; an undeploy that persists sessions rather than destroying them (Tomcat's `StandardManager`
 default) detaches no anchor, so the workers and the webapp classloader would leak, Tomcat warning.
-So a `VaadinServiceInitListener` in `META-INF/services` (as loom's `SessionLockCheck`) adds a
+So a `VaadinServiceInitListener` in `META-INF/services` (as `SessionLockCheck`) adds a
 service-destroy listener that interrupts them, and the interrupt path above does the rest. That
 takes a set of live fibers in the runner - not the per-UI or per-session registry `D_anchored_wait`
 rejects as a second signal ending waits, but a release of threads only this runner has, at an event
@@ -133,7 +132,8 @@ a real Tomcat after the prototype.
 
 Agreed 2026-12-02: a quick and dirty prototype first, the lock and the servlet copied from loom. A
 fundamental blocker pauses it, and what we learned is written down here; otherwise it gets
-refactored afterwards (`Q_lock_sharing`).
+refactored afterwards. Done 2026-12-02: the copies moved, renamed, into `vaadin-uifiber-sessionlock`,
+which both runners share (`D_shared_session_lock`).
 
 - **Copied, not depended on**: loom compiles with `--release 21`, its `META-INF/services` would put
   a second runner on the classpath (`D_spi_exactly_one`), and its constructor refuses JDK < 24. The
@@ -159,7 +159,7 @@ refactored afterwards (`Q_lock_sharing`).
 - **Virtual request threads work**: `testapp-platform` keeps Vaadin Boot's default, Jetty serving
   requests from virtual threads, so every lend in its browser tests came from a virtual lender.
 - **The copy needed no change**: the four copied classes are loom's but for `Loom` → `Platform` in
-  names and messages - the lock included. Evidence for `Q_lock_sharing`.
+  names and messages - the lock included. Hence the shared module.
 - **The pretend hold stays through a park**, left only at the end of `body`: nothing runs on the
   worker between its hand back and the next lend, and the hold's depth survives the park as in
   loom's virtual thread. Leaving it at a park too, as planned, was stricter than needed.
@@ -184,18 +184,7 @@ once, the fiber parks on `c2`, and the stale lend wakes it there with `c2` never
 
 Still to do: the cost per parked fiber and per click (a thread start plus the handoff) measured on
 the testapp; the service-destroy cleanup, checked on a real Tomcat; `testapp-platform`'s browser
-tests as a CI job beside loom's; the module map and the README; then the `Q_lock_sharing` refactor.
-
-## Open questions
-
-- **`Q_lock_sharing`** - the wrapper is loom's, keyed to a platform worker instead of a virtual
-  thread. A copy for the prototype (agreed 2026-12-02); the choice waits until it works. Keep the
-  copy (pre-1.0; two copies drift), extract a small published module both runners depend on, or
-  move it into the SPI module (then on every app's classpath, while the SPI is what a runner
-  implements, `D_spi_split`)? The wrapper is runner-neutral already: `VirtualThreadAwareLock` keys
-  its pretend hold to a plain `ThreadLocal`, virtual threads only in its names and messages. If
-  shared, the servlet can be too: an app switching runners would keep its servlet - **One API, any
-  runner** reaching the wiring.
+tests as a CI job beside loom's; the README's section on this runner.
 
 ## Testing
 

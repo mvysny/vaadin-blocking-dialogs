@@ -7,7 +7,7 @@
 package com.example.blockingdialogs.platform;
 
 import com.example.blockingdialogs.DemoTest;
-import com.github.mvysny.blockingdialogs.uifiber.platform.MockVirtualThreadAwareServlet;
+import com.github.mvysny.blockingdialogs.uifiber.sessionlock.MockUIFiberServlet;
 import com.github.mvysny.kaributesting.v10.Routes;
 import com.github.mvysny.kaributesting.v10.mock.MockVaadinServlet;
 
@@ -17,6 +17,6 @@ import com.github.mvysny.kaributesting.v10.mock.MockVaadinServlet;
 public class PlatformDemoTest extends DemoTest {
     @Override
     protected MockVaadinServlet createServlet(Routes routes) {
-        return new MockVirtualThreadAwareServlet(routes);
+        return new MockUIFiberServlet(routes);
     }
 }

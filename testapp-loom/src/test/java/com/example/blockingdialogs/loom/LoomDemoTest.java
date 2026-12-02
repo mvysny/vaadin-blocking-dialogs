@@ -7,7 +7,7 @@
 package com.example.blockingdialogs.loom;
 
 import com.example.blockingdialogs.DemoTest;
-import com.github.mvysny.blockingdialogs.uifiber.loom.MockVirtualThreadAwareServlet;
+import com.github.mvysny.blockingdialogs.uifiber.sessionlock.MockUIFiberServlet;
 import com.github.mvysny.kaributesting.v10.Routes;
 import com.github.mvysny.kaributesting.v10.mock.MockVaadinServlet;
 
@@ -17,6 +17,6 @@ import com.github.mvysny.kaributesting.v10.mock.MockVaadinServlet;
 public class LoomDemoTest extends DemoTest {
     @Override
     protected MockVaadinServlet createServlet(Routes routes) {
-        return new MockVirtualThreadAwareServlet(routes);
+        return new MockUIFiberServlet(routes);
     }
 }

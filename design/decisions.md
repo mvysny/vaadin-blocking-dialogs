@@ -73,7 +73,7 @@ beside `Signature`, because the API depends on it and so it sits in every app's 
 `…Executor`: `Executor.execute` runs any task, some time, on any thread, and invites
 `CompletableFuture.runAsync(…, it)` — both break the lock contract. The cost: a runner's setup
 error inside `runLater`'s drain lands in the `ErrorHandler`, not at the call, so a runner checks
-its setup at its own earliest point, as loom's `SessionLockCheck` does at session init.
+its setup at its own earliest point, as `SessionLockCheck` does at session init.
 
 ## D_input_exclusion — Why does `runLater` keep the session's other requests out until the UI fiber's first park, rather than just queue the UI fiber?
 
@@ -138,13 +138,13 @@ one-line change. Why in the API, not `vaadin-blocking-listeners`: an observer ru
 without the hook too, under a `ui.navigate()` from a UI fiber. It also mends #21472's own case, a
 `postpone().cancel()` that blocks on nothing.
 
-## D_loom_servlet — Why does loom ship a servlet that registers nowhere, rather than install its session lock by itself?
+## D_session_lock_servlet — Why does the session-lock module ship a servlet that registers nowhere, rather than install its session lock by itself?
 
 `getSessionLock()` is a protected method of `VaadinService`, so only a service subclass can wrap the
 lock (`R_vt_lock_identity`) — the app must subclass something, and a servlet is what a Vaadin Boot
-or plain-servlet app already declares. `LoomVaadinServlet` carries no `@WebServlet`, so a library jar
+or plain-servlet app already declares. `UIFiberVaadinServlet` carries no `@WebServlet`, so a library jar
 never claims `/*` behind the app's back; the app's one-line subclass does. An app with a service
-class of its own, Spring's, calls `VirtualThreadAwareLock.wrap()` from its override, and the
+class of its own, Spring's, calls `UIFiberSessionLock.wrap()` from its override, and the
 first request of a session with an unwrapped lock fails at init (`SessionLockCheck`), naming both
 fixes. Why does that check register itself through `META-INF/services`, rather than inside the
 servlet or `wrap()`: there it runs only where the lock is already wrapped, and a check the app must
@@ -156,6 +156,23 @@ as a bean just checks twice (`R_service_init_listeners`). It throws an `Error`, 
 Boot doesn't), and `VaadinSession.refreshLock()` forbids swapping the lock later. Why no published
 Karibu fixture: an app may test with Vaadin's own UI unit testing, so the README shows the override
 instead.
+
+## D_shared_session_lock — Why do the runners share one session-lock module, rather than a copy each or the lock in the SPI?
+
+A UI fiber never holds the session lock itself: each of its segments runs while another thread
+holds it on the fiber's behalf - loom's carrier, the platform runner's lender - so every runner so
+far needs the same co-owning wrapper, and the platform runner's prototype ran on a copy of loom's,
+unchanged but for names. What makes the wrapper fragile is Vaadin, not the runner: the mirrored
+private lock-attribute name, `VaadinSession.unlock()`'s `holdCount == 1` branch, `refreshLock()`'s
+fixed instance, the `final` `hasQueuedThreads()`. A Vaadin release that moves one breaks every copy
+the same way; one copy is fixed once. An app's servlet is then the same whichever runner it runs
+on, so switching runners stays a dependency swap (**One API, any runner**), and both runners' TCKs
+run on every build, so a change made for one can't silently break the other. Why not a copy per
+runner: two copies of delicate code drift, and each Vaadin-driven fix lands twice. Why not in the
+SPI module: that is on every app's classpath through the API, and `SessionLockCheck` there would
+refuse an app on a runner that needs no wrapper - one that really hands the lock over, through the
+lock's own `Condition`s. The price: the static methods a runner calls - `enterUIFiber()`,
+`isUIFiberOf()` and the rest - are public, documented as the runners' alone, as the SPI is.
 
 ## D_loom_jdk_gate — Why does loom refuse to start on Java 21-23, rather than warn, or compile for Java 24+?
 
@@ -242,7 +259,7 @@ across a park has no timeout, and freezes the session for good where Swing's one
 it; the fix is the app's: decide under the lock, ask outside it. A UI fiber waiting on
 a lock its own carrier holds — a listener inside `synchronized (cache)` calling `runUntilPark`, the
 body taking `cache` too — never ends; Swing's EDT would re-enter it, being one thread. The
-session lock is spared: `VirtualThreadAwareLock` makes the UI fiber its carrier's co-owner. Why a
+session lock is spared: `UIFiberSessionLock` makes the UI fiber its carrier's co-owner. Why a
 WARN watchdog (`LOCK_HOLD_WARN_SECONDS`) rather than thread dumps: the JVM sees no Java-level
 cycle, and the stuck line sits on a virtual thread `jstack` omits.
 

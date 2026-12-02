@@ -6,6 +6,9 @@
  */
 package com.github.mvysny.blockingdialogs.uifiber.platform;
 
+import com.github.mvysny.blockingdialogs.uifiber.sessionlock.SessionLockCheck;
+import com.github.mvysny.blockingdialogs.uifiber.sessionlock.UIFiberSessionLock;
+import com.github.mvysny.blockingdialogs.uifiber.sessionlock.UIFiberVaadinServlet;
 import com.github.mvysny.blockingdialogs.uifiber.spi.Completable;
 import com.github.mvysny.blockingdialogs.uifiber.spi.UIFiberRunnerSpi;
 import com.vaadin.flow.server.VaadinSession;
@@ -22,12 +25,12 @@ import java.util.concurrent.locks.ReentrantLock;
  * The platform-thread runner: each UI fiber is a platform thread of its own, which runs only while a
  * thread holding the session lock <i>lends</i> it the lock and waits. The lender is
  * {@code runUntilFirstPark}'s caller for the first segment, and the drainer of the access task a
- * {@code complete()} queued for every later one; meanwhile {@link VirtualThreadAwareLock} makes the
+ * {@code complete()} queued for every later one; meanwhile {@link UIFiberSessionLock} makes the
  * fiber the lock's co-owner. A {@code park()} hands the turn back, so the lock never goes free
  * between a lend and the segment it runs.
  * <p>
  * Registered in {@code META-INF/services}; app code calls {@code vaadin-blocking-dialogs}. The app
- * must serve itself from a {@link PlatformVaadinServlet}, or install {@link VirtualThreadAwareLock}
+ * must serve itself from a {@link UIFiberVaadinServlet}, or install {@link UIFiberSessionLock}
  * itself - checked at session init by {@link SessionLockCheck}, and by every
  * {@link #runUntilFirstPark}.
  * <p>
@@ -38,6 +41,12 @@ public final class PlatformUIFiberRunner implements UIFiberRunnerSpi {
      * Numbers the UI fibers' threads: the runner never sees a UI to name them after.
      */
     private static final AtomicLong fiberCount = new AtomicLong();
+
+    /**
+     * Called by {@link java.util.ServiceLoader}.
+     */
+    public PlatformUIFiberRunner() {
+    }
 
     /**
      * {@inheritDoc}
@@ -52,17 +61,17 @@ public final class PlatformUIFiberRunner implements UIFiberRunnerSpi {
             throw new IllegalStateException(Thread.currentThread() + " doesn't hold the lock of " + session
                     + ", so it can't start a UI fiber there");
         }
-        if (VirtualThreadAwareLock.isUIVirtualThread()) {
+        if (UIFiberSessionLock.isUIFiber()) {
             throw new IllegalStateException(Thread.currentThread() + " runs a UI fiber, so it can't start"
                     + " another one: the new one would need the lock this one holds");
         }
-        final VirtualThreadAwareLock lock = VirtualThreadAwareLock.asVirtualThreadAware(session.getLockInstance());
+        final UIFiberSessionLock lock = UIFiberSessionLock.of(session.getLockInstance());
         new Fiber(session, lock, "blocking-dialogs-ui-fiber-" + fiberCount.incrementAndGet(), body).start();
     }
 
     @Override
     public <R> Completable<R> newCompletable(VaadinSession session) {
-        if (!VirtualThreadAwareLock.isUIVirtualThreadOf(session.getLockInstance())
+        if (!UIFiberSessionLock.isUIFiberOf(session.getLockInstance())
                 || !(Thread.currentThread() instanceof FiberThread)) {
             throw new IllegalStateException(Thread.currentThread() + " isn't a running UI fiber of " + session
                     + ", so it can't park");
@@ -117,15 +126,15 @@ public final class PlatformUIFiberRunner implements UIFiberRunnerSpi {
          */
         @Nullable WakeUp<?> parkedOn;
 
-        Fiber(VaadinSession session, VirtualThreadAwareLock lock, String name, Runnable body) {
+        Fiber(VaadinSession session, UIFiberSessionLock lock, String name, Runnable body) {
             this.session = session;
             thread = new FiberThread(this, name, () -> {
-                VirtualThreadAwareLock.enterUIVirtualThread(lock);
+                UIFiberSessionLock.enterUIFiber(lock);
                 try {
                     body.run();
                 } finally {
                     // before the hand back: the lender may release the lock the moment it's back
-                    VirtualThreadAwareLock.exitUIVirtualThread();
+                    UIFiberSessionLock.exitUIFiber();
                     handBack();
                 }
             });

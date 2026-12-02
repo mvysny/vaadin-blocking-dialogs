@@ -61,8 +61,9 @@ What differs from co-owning:
 - **`Q_knob_or_runner`** - a configuration knob of the platform-thread runner (one codebase, one
   testapp), or a runner of its own (its own module and testapp, `D_demo_per_runner`)? A runner reads
   its own configuration (`D_spi_exactly_one`). If a knob: explicit, never detected from whether the
-  lock is wrapped - detection would turn a forgotten servlet into a silent downgrade, where loom's
-  `SessionLockCheck` fails loudly.
+  lock is wrapped - detection would turn a forgotten servlet into a silent downgrade, where
+  `SessionLockCheck` fails loudly. The platform runner brings `vaadin-uifiber-sessionlock` along, so
+  a knob also has its `SessionLockCheck` stand down; a runner of its own just doesn't depend on it.
 - **`Q_instrumented_lock`** - Vaadin 25's session lock is an `InstrumentedReentrantLock`
   (`VaadinService.lockSession`), which fires `SessionLockRequested/Acquired/ReleasedEvent` from its
   `lock()` / `tryLock()` / `unlock()` overrides. `Condition.await()` bypasses them, so an app

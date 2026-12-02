@@ -93,7 +93,7 @@ marker already says where a claim came from, so the prose doesn't repeat it.
   resubmits its continuation through `ui.access()`, whose `unlock()` releases again. **[verified,
   vaadin-loom#3]**
 - With a carrier that waits out the unmount holding the lock, trying deadlocks the session.
-  **[verified 2026-09-25, JBR 25.0.4 — `VirtualThreadAwareLockTest`]**
+  **[verified 2026-09-25, JBR 25.0.4 — `LoomSessionLockTest`]**
 - `hasQueuedThreads()` and friends are `final`, so a delegating wrapper reports an empty queue;
   `VaadinService.isUIActive()` loses the grace period it grants a UI whose lock has waiters. **[src]**
 - The session lock is stored under the attribute `getServiceName() + ".lock"`

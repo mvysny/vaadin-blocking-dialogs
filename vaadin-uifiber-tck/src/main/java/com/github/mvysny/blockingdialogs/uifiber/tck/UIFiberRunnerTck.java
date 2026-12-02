@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * public class LoomTckTest extends UIFiberRunnerTck {
  *     @Override
  *     protected MockVaadinServlet createServlet(Routes routes) {
- *         return new MockVirtualThreadAwareServlet(routes);
+ *         return new MockUIFiberServlet(routes);
  *     }
  *
  *     @Override

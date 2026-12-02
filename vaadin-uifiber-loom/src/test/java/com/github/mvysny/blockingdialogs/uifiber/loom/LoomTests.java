@@ -6,6 +6,7 @@
  */
 package com.github.mvysny.blockingdialogs.uifiber.loom;
 
+import com.github.mvysny.blockingdialogs.uifiber.sessionlock.MockUIFiberServlet;
 import com.github.mvysny.kaributesting.v10.MockVaadin;
 import com.github.mvysny.kaributesting.v10.Routes;
 import com.github.mvysny.kaributesting.v10.mock.MockedUI;
@@ -30,7 +31,7 @@ final class LoomTests {
      * @return what the session's error handler gets from now on
      */
     static List<Throwable> setupVaadin() {
-        MockVaadin.setup(MockedUI::new, new MockVirtualThreadAwareServlet(ROUTES));
+        MockVaadin.setup(MockedUI::new, new MockUIFiberServlet(ROUTES));
         final List<Throwable> reportedErrors = new CopyOnWriteArrayList<>();
         VaadinSession.getCurrent().setErrorHandler(event -> reportedErrors.add(event.getThrowable()));
         return reportedErrors;

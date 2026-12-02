@@ -10,6 +10,7 @@ include(
     "vaadin-uifiber-spi",
     "vaadin-uifiber-loom",
     "vaadin-uifiber-platform",
+    "vaadin-uifiber-sessionlock",
     "vaadin-uifiber-tck",
     "testapp-common",
     "testapp-loom",

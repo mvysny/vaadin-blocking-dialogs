@@ -32,8 +32,8 @@ Every fact lives in exactly one of these; the others link to it.
 - **Vaadin is `compileOnly` in the published modules.** A bundled Vaadin clashes with the app's own version.
 - **The published modules compile against Vaadin 24, the floor (`libs.vaadin.floor.core`); their tests run on 25.** A 25-only call then fails to compile. `vaadin-blocking-listeners` alone compiles against 25, which it needs; see `D_vaadin_floor`.
 - **Every app and test serving a blocking dialog has `@Push`; the library assumes it.** Without it a change reaches the browser only in a response, so some flows work by accident - a dialog opened straight from a click arrives in that click's - and others stall: one opened after a background job wakes a UI fiber waits for the user's next request; see `R_unlock_pushes`.
+- **Every `VaadinService` routes `getSessionLock()` through `UIFiberSessionLock.wrap()`** — the testapps' servlets extend `UIFiberVaadinServlet`, Karibu tests use `MockUIFiberServlet`. Without it each session's first request fails at init (`SessionLockCheck`), since a UI fiber taking the lock would deadlock its session; see `R_vt_lock_identity`.
 - **Loom: HTTP requests are served by platform threads**, until virtual ones are checked in a real container: a continuation can't mount on a virtual one (`R_vt_scheduler`), so a platform thread carries each segment while the request thread waits.
-- **Loom: every `VaadinService` routes `getSessionLock()` through `VirtualThreadAwareLock.wrap()`** — `testapp-loom`'s servlet extends `LoomVaadinServlet`, Karibu tests use `MockVirtualThreadAwareServlet`. Without it each session's first request fails at init (`SessionLockCheck`), since a UI virtual thread taking the lock would deadlock its session; see `R_vt_lock_identity`.
 - **Loom: CI's JDK 21 job passes `-Dblockingdialogs.uifiber.loom.allowPinningJdk=true`**, which the root build forwards to every test JVM; without it the runner refuses to start there (`D_loom_jdk_gate`).
 - **Loom: every JVM running it has `--add-opens java.base/java.lang=ALL-UNNAMED`** — tests, `:testapp-loom:run`, the distribution. The scheduler reflection fails without it; see `R_vt_scheduler`.
 - **Loom: a test that parks inside `synchronized` runs on JDK 24+ only while CI runs JDK 21** - `@EnabledForJreRange(minVersion = 24)` in loom's own tests, `canParkInsideMonitors()` in the TCK's. On 21-23 it does not fail, it hangs the test JVM; see `R_vt_pinning`.
@@ -43,10 +43,13 @@ Every fact lives in exactly one of these; the others link to it.
 - `vaadin-blocking-dialogs` — the runner-neutral API app code is written against, built on the SPI; Vaadin 24+; published.
 - `vaadin-blocking-listeners` — opt-in, on the API alone: runs every listener in a UI fiber, the jar on the classpath the switch; Vaadin 25+, refusing 24 at startup; published.
 - `vaadin-uifiber-spi` — `UIFiberRunnerSpi`, what a runner implements and no app calls; published. See `D_spi_split`.
-- `vaadin-uifiber-loom` — the virtual-thread runner, on the SPI alone, ported from `../vaadin-loom`; published. Its test fixtures (`MockVirtualThreadAwareServlet`) are not.
-- `vaadin-uifiber-tck` — the tests every runner passes, the SPI's contract, the API's promises and `vaadin-blocking-listeners`' hook: `UIFiberRunnerTck`, which each runner's tests extend once (`LoomTckTest`); never published. See `D_demo_per_runner`.
+- `vaadin-uifiber-sessionlock` — `UIFiberSessionLock`, the session lock a UI fiber co-owns while another thread holds it on the fiber's behalf, the servlet installing it and `SessionLockCheck`; every runner's `api`; published. Its test fixtures (`MockUIFiberServlet`) are not. See `D_shared_session_lock`.
+- `vaadin-uifiber-loom` — the virtual-thread runner, on the SPI and the session lock, ported from `../vaadin-loom`; published.
+- `vaadin-uifiber-platform` — the platform-thread runner: each UI fiber a platform thread of its own, run while a thread holding the lock lends it its turn and waits; on the SPI and the session lock; published.
+- `vaadin-uifiber-tck` — the tests every runner passes, the SPI's contract, the API's promises and `vaadin-blocking-listeners`' hook: `UIFiberRunnerTck`, which each runner's tests extend once (`LoomTckTest`, `PlatformTckTest`); never published. See `D_demo_per_runner`.
 - `testapp-common` — the demo's routes and components on the API and `vaadin-blocking-listeners`, its listeners blocking as written, and in its test fixtures `DemoTest`, every demo test, and `BrowserDemoTest`, the few that need a browser; never published. See `D_demo_per_runner`.
 - `testapp-loom` — the demo as a Vaadin Boot app on the loom runner: `Main`, its servlet, `LoomDemoTest extends DemoTest` and `LoomBrowserTest extends BrowserDemoTest`; one app per runner since a classpath holds one (`D_spi_exactly_one`); never published.
+- `testapp-platform` — the same on the platform runner, its request threads virtual: `PlatformDemoTest`, `PlatformBrowserTest`; never published.
 
 ## Conventions
 

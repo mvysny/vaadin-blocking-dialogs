@@ -6,6 +6,7 @@
  */
 package com.github.mvysny.blockingdialogs.uifiber.platform;
 
+import com.github.mvysny.blockingdialogs.uifiber.sessionlock.MockUIFiberServlet;
 import com.github.mvysny.blockingdialogs.uifiber.spi.Completable;
 import com.github.mvysny.blockingdialogs.uifiber.tck.UIFiberRunnerTck;
 import com.github.mvysny.kaributesting.v10.MockVaadin;
@@ -40,7 +41,7 @@ public class PlatformUIFiberRunnerTest {
 
     @BeforeEach
     public void setupVaadin() {
-        final MockVirtualThreadAwareServlet servlet = new MockVirtualThreadAwareServlet(ROUTES);
+        final MockUIFiberServlet servlet = new MockUIFiberServlet(ROUTES);
         MockVaadin.setup(servlet.getUiFactory(), servlet);
         session = VaadinSession.getCurrent();
     }

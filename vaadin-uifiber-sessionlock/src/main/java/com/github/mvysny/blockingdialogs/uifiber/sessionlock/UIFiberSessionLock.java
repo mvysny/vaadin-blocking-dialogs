@@ -4,7 +4,7 @@
  * Licensed under the Apache License, Version 2.0. See the LICENSE file in the
  * project root for the full license text.
  */
-package com.github.mvysny.blockingdialogs.uifiber.platform;
+package com.github.mvysny.blockingdialogs.uifiber.sessionlock;
 
 import com.vaadin.flow.server.VaadinService;
 import com.vaadin.flow.server.VaadinSession;
@@ -18,44 +18,47 @@ import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * The Vaadin session lock, made safe to take from a UI fiber's virtual thread. {@link PlatformVaadinServlet}
- * installs it; a service class of the app's own routes
- * {@link VaadinService#getSessionLock(WrappedSession)} through {@link #wrap}:
+ * The Vaadin session lock, made safe to take from a UI fiber. {@link UIFiberVaadinServlet} installs
+ * it; a service class of the app's own routes {@link VaadinService#getSessionLock(WrappedSession)}
+ * through {@link #wrap}:
  *
  * <pre>{@code
  * protected Lock getSessionLock(WrappedSession wrappedSession) {
- *     return VirtualThreadAwareLock.wrap(this, wrappedSession, super.getSessionLock(wrappedSession));
+ *     return UIFiberSessionLock.wrap(this, wrappedSession, super.getSessionLock(wrappedSession));
  * }
  * }</pre>
  *
- * A UI fiber's virtual thread already runs under the session lock - its carrier holds it for the whole
- * access task - yet it can never take that lock itself, because {@link ReentrantLock} keys on
- * {@link Thread} identity and the carrier is a different {@link Thread}. Trying anyway deadlocks the
- * session, the carrier waiting for the virtual thread while holding the lock
- * ({@code R_vt_lock_identity}). So on a thread marked
- * by {@link #enterUIVirtualThread} every operation here is bookkeeping only ("pretend mode"); every
- * other thread gets the real lock.
+ * A UI fiber runs under the session lock without ever holding it: each of its segments runs while
+ * another thread holds the lock on its behalf - a virtual thread's carrier, say, or a thread that
+ * lends a platform thread its turn and waits - and that thread may differ from one segment to the
+ * next. {@link ReentrantLock} keys on {@link Thread} identity, so a fiber taking the lock itself would
+ * wait for a thread that waits for it, deadlocking the session ({@code R_vt_lock_identity}). So on a
+ * thread a runner marked with {@link #enterUIFiber} every operation here is bookkeeping only
+ * ("pretend mode"): the fiber co-owns the lock its holder holds. Every other thread gets the real
+ * lock.
+ * <p>
+ * Its static methods other than {@link #wrap} are for runners; no app calls them.
  *
  * @implNote Delegates rather than replaces, so Vaadin's own {@code InstrumentedReentrantLock} keeps
  * firing {@code SessionLockListener} events for the acquisitions that really happen. Pretend mode
- * fires nothing on purpose: the real outermost acquire/release is the carrier's, and a pretend hold
+ * fires nothing on purpose: the real outermost acquire/release is the holder's, and a pretend hold
  * sits strictly inside that window.
  * <p>
  * The price of delegating is {@link #hasQueuedThreads()} and friends, which are {@code final} and so
  * report this wrapper's forever-empty queue. That costs {@code VaadinService.isUIActive()} the grace
  * period it grants a UI while somebody waits for the session lock.
  */
-public final class VirtualThreadAwareLock extends ReentrantLock {
+public final class UIFiberSessionLock extends ReentrantLock {
     private final ReentrantLock delegate;
 
     /**
-     * The pretend hold of the virtual thread running right now; {@code null} on every other thread.
+     * The pretend hold of the UI fiber on this thread; {@code null} on every other thread.
      * Static so that it survives session serialization - the lock itself is stored as a session
      * attribute.
      */
     private static final ThreadLocal<PretendHold> pretendHold = new ThreadLocal<>();
 
-    private VirtualThreadAwareLock(ReentrantLock delegate) {
+    private UIFiberSessionLock(ReentrantLock delegate) {
         this.delegate = Objects.requireNonNull(delegate);
     }
 
@@ -70,7 +73,7 @@ public final class VirtualThreadAwareLock extends ReentrantLock {
     @Nullable
     public static Lock wrap(VaadinService service, WrappedSession wrappedSession,
                             @Nullable Lock lock) {
-        if (lock == null || lock instanceof VirtualThreadAwareLock) {
+        if (lock == null || lock instanceof UIFiberSessionLock) {
             return lock;
         }
         // mirrors VaadinService.getLockAttributeName(), which is private
@@ -80,60 +83,60 @@ public final class VirtualThreadAwareLock extends ReentrantLock {
         // VaadinSession.refreshLock() asserts that the lock instance never changes.
         synchronized (VaadinService.class) {
             final Object current = wrappedSession.getAttribute(attributeName);
-            if (current instanceof VirtualThreadAwareLock) {
+            if (current instanceof UIFiberSessionLock) {
                 return (Lock) current;
             }
-            final VirtualThreadAwareLock wrapper = new VirtualThreadAwareLock((ReentrantLock) lock);
+            final UIFiberSessionLock wrapper = new UIFiberSessionLock((ReentrantLock) lock);
             wrappedSession.setAttribute(attributeName, wrapper);
             return wrapper;
         }
     }
 
     /**
-     * Marks the current virtual thread as running under {@code sessionLock}, held by its carrier.
-     * Call it from the virtual thread itself, and pair it with {@link #exitUIVirtualThread}.
+     * Marks the calling thread as a UI fiber's, co-owning {@code sessionLock} while another thread
+     * holds it on the fiber's behalf. Call it on the fiber's thread before its body, and
+     * {@link #exitUIFiber} after it - before the holder may let go of the lock.
      *
      * @param sessionLock {@link VaadinSession#getLockInstance()}
      */
-    static void enterUIVirtualThread(VirtualThreadAwareLock sessionLock) {
+    public static void enterUIFiber(UIFiberSessionLock sessionLock) {
         pretendHold.set(new PretendHold(sessionLock));
     }
 
-    static void exitUIVirtualThread() {
+    public static void exitUIFiber() {
         pretendHold.remove();
     }
 
     /**
-     * Whether the calling thread is a UI fiber's virtual thread, of any session.
+     * Whether the calling thread is a UI fiber's, of any session.
      */
-    static boolean isUIVirtualThread() {
+    public static boolean isUIFiber() {
         return pretendHold.get() != null;
     }
 
     /**
-     * Whether the calling thread is a UI fiber's virtual thread of the session {@code sessionLock}
-     * belongs to.
+     * Whether the calling thread is a UI fiber's, of the session {@code sessionLock} belongs to.
      */
-    static boolean isUIVirtualThreadOf(Lock sessionLock) {
-        return sessionLock instanceof VirtualThreadAwareLock lock && lock.currentHold() != null;
+    public static boolean isUIFiberOf(Lock sessionLock) {
+        return sessionLock instanceof UIFiberSessionLock lock && lock.currentHold() != null;
     }
 
     /**
-     * @throws IllegalStateException if {@code sessionLock} isn't a {@link VirtualThreadAwareLock},
+     * @throws IllegalStateException if {@code sessionLock} isn't a {@link UIFiberSessionLock},
      *                               naming the fix.
      */
-    static VirtualThreadAwareLock asVirtualThreadAware(Lock sessionLock) {
-        if (!(sessionLock instanceof VirtualThreadAwareLock)) {
-            throw new IllegalStateException("Expected " + VirtualThreadAwareLock.class.getSimpleName()
+    public static UIFiberSessionLock of(Lock sessionLock) {
+        if (!(sessionLock instanceof UIFiberSessionLock)) {
+            throw new IllegalStateException("Expected " + UIFiberSessionLock.class.getSimpleName()
                     + " but got " + sessionLock.getClass().getName() + ": serve the app from a subclass of "
-                    + PlatformVaadinServlet.class.getSimpleName() + ", or route your VaadinService's"
-                    + " getSessionLock() through VirtualThreadAwareLock.wrap()");
+                    + UIFiberVaadinServlet.class.getSimpleName() + ", or route your VaadinService's"
+                    + " getSessionLock() through UIFiberSessionLock.wrap()");
         }
-        return (VirtualThreadAwareLock) sessionLock;
+        return (UIFiberSessionLock) sessionLock;
     }
 
     /**
-     * @return the pretend hold if the caller is a UI fiber's virtual thread of <em>this</em> lock's
+     * @return the pretend hold if the caller is a UI fiber of <em>this</em> lock's
      * session, {@code null} otherwise - pretend mode is on exactly when it's non-null
      */
     private @Nullable PretendHold currentHold() {
@@ -186,17 +189,17 @@ public final class VirtualThreadAwareLock extends ReentrantLock {
     }
 
     /**
-     * @throws IllegalStateException in pretend mode, with no pretend hold left to release. A UI fiber's
-     *                               virtual thread can't hand the lock back - the carrier owns it
-     *                               until the thread parks or ends - and doesn't need to: parking
-     *                               already releases it.
+     * @throws IllegalStateException in pretend mode, with no pretend hold left to release. A UI fiber
+     *                               can't hand the lock back - its holder owns it until the fiber
+     *                               parks or ends - and doesn't need to: parking already releases
+     *                               it.
      */
     @Override
     public void unlock() {
         final PretendHold hold = currentHold();
         if (hold != null) {
             if (hold.depth == 0) {
-                throw new IllegalStateException("The Vaadin session lock can't be fully unlocked from a UI virtual thread");
+                throw new IllegalStateException("The Vaadin session lock can't be fully unlocked from a UI fiber");
             }
             hold.depth--;
         } else {
@@ -206,13 +209,13 @@ public final class VirtualThreadAwareLock extends ReentrantLock {
 
     /**
      * @throws UnsupportedOperationException in pretend mode - awaiting would try to release the
-     *                                       lock on behalf of the carrier and fail with
+     *                                       lock on behalf of its holder and fail with
      *                                       {@link IllegalMonitorStateException}
      */
     @Override
     public Condition newCondition() {
         if (currentHold() != null) {
-            throw new UnsupportedOperationException("Conditions on the Vaadin session lock are not available on a UI virtual thread");
+            throw new UnsupportedOperationException("Conditions on the Vaadin session lock are not available in a UI fiber");
         }
         return delegate.newCondition();
     }
@@ -220,8 +223,8 @@ public final class VirtualThreadAwareLock extends ReentrantLock {
     /**
      * @return in pretend mode, the number of pretend holds plus two
      * @implNote The {@code +2} keeps {@link VaadinSession#unlock()} off its {@code holdCount == 1}
-     * "ultimate release" branch on a virtual thread. That branch runs the pending access tasks and
-     * pushes to every UI - the carrier's job - and it runs <em>before</em> {@link #unlock()} can
+     * "ultimate release" branch in a UI fiber. That branch runs the pending access tasks and pushes
+     * to every UI - the holder's job - and it runs <em>before</em> {@link #unlock()} can
      * reject an unbalanced call, so reporting 1 would fire it on the way to the exception.
      */
     @Override
@@ -232,7 +235,7 @@ public final class VirtualThreadAwareLock extends ReentrantLock {
 
     /**
      * @return {@code true} in pretend mode; this is what makes {@link VaadinSession#hasLock()} tell
-     * the truth on a UI fiber's virtual thread
+     * the truth in a UI fiber
      */
     @Override
     public boolean isHeldByCurrentThread() {
@@ -261,14 +264,14 @@ public final class VirtualThreadAwareLock extends ReentrantLock {
     }
 
     /**
-     * How many times the virtual thread has called {@link #lock()} on top of the hold its carrier
-     * already has.
+     * How many times the UI fiber has called {@link #lock()} on top of the hold its holder already
+     * has.
      */
     private static final class PretendHold {
-        private final VirtualThreadAwareLock lock;
+        private final UIFiberSessionLock lock;
         private int depth;
 
-        private PretendHold(VirtualThreadAwareLock lock) {
+        private PretendHold(UIFiberSessionLock lock) {
             this.lock = lock;
         }
     }
