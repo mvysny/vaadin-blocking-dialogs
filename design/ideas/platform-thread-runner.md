@@ -11,7 +11,10 @@ holds only what differs from this file.
 Graduates when the module lands: the founding reasoning to a `D_`, the lend flow to
 `design/architecture.md`, the rest to doc comments; APPROACHES.md's row 8 becomes "implemented".
 `D_pluggable_runner`'s "a platform thread … needs none of that" needs a rewrite then: this runner
-keeps loom's servlet.
+keeps loom's servlet. The module is `vaadin-uifiber-platform`, package
+`com.github.mvysny.blockingdialogs.uifiber.platform` (decided 2026-12-02); the old name
+`vaadin-uifiber-session-unlock` becomes it in the README, `D_pluggable_runner`, `D_anchored_wait`,
+`D_run_until_park`, `D_loom_holds_the_lock` and `live-demo.md` - nothing here unlocks the session.
 
 ## Who it is for
 
@@ -50,10 +53,9 @@ Meanwhile the wrapper treats the worker as co-owner: `lock()` / `unlock()` count
 fiber.lend();          // the worker's turn: it enters pretend mode and runs
 fiber.awaitHandBack(); // returns once the worker parks or ends; the lock held throughout
 
-// worker, at park(): leave pretend mode, hand back, wait for the next lend
-exitPretendMode();
+// worker, at park(): hand back, wait for the next lend - its pretend hold kept meanwhile
 fiber.handBack();
-fiber.awaitLend();     // complete() queued session.access(fiber::lendAndAwaitHandBack)
+fiber.awaitLend();     // complete() queued session.access(() -> fiber.lend(this))
 ```
 
 It is loom's `SessionCarrier.mount` on a virtual drainer - `runAsync(() -> carry(continuation),
@@ -75,62 +77,125 @@ continuation; `VirtualDrainerTests` already exercise that shape under loom. What
 - **A cascade settles in one drain**: a segment's `complete()` of another fiber queues its access
   task, which the same drainer runs after this segment hands back.
 - **Vaadin's `SessionLock*Event`s stay balanced**: a pretend hold fires nothing, as under loom.
-- **Request threads may be virtual**: a virtual lender just waits; nothing mounts on it. Unverified
-  in a real container, as for loom (`loom-on-virtual-request-threads.md`).
+- **Request threads may be virtual**: a virtual lender just waits; nothing mounts on it. Verified
+  in Vaadin Boot's embedded Jetty by `testapp-platform`'s browser tests; other containers
+  unchecked.
 
 Against loom: no JDK floor of its own (a platform thread can't pin, `R_vt_pinning`), no reflection
 and no `--add-opens` (`R_vt_scheduler`), parking inside `synchronized` safe on every JDK, a waiting
 fiber visible in `jstack`. Kept: the servlet or `getSessionLock()` override, its `SessionLockCheck`,
-`@Push`. The cost: one platform thread per open dialog, held while the user thinks.
+`@Push`. The cost: one platform thread per open dialog, held while the user thinks - its committed
+stack and a kernel thread. Accepted 2026-12-02 as the price, not a number we can promise: a
+thread's committed stack is the deepest it went before the park, and that varies with the app -
+Spring's proxies and interceptors go deep. The README states the cost measured on a simple
+project, as the minimum. No WARN past some count of live fibers, for now.
+
+**A fresh platform thread per UI fiber**, daemon, named like loom's virtual threads: started by
+`runUntilFirstPark`, gone when `body` ends. Decided 2026-12-02 over a pool: loom starts a fresh
+thread per fiber too, so a thread-local left behind - the app's own, MDC, a missed
+`CurrentInstance` cleanup - never reaches the next fiber, where a pooled worker would carry it over.
+No bound either, so no exhausted pool blocking `runUntilFirstPark`'s caller forever. A start costs
+tens of microseconds, noise against a round trip; but under `vaadin-blocking-listeners` every
+listener is a fiber, so every click pays a thread start plus a handoff there and back - the
+prototype measures it.
+
+**An interrupt wakes a parked worker as loom's does** (agreed 2026-12-02). The interrupting thread
+queues the worker's lend through `session.access` before `interrupt()` returns - a `Thread`
+subclass overriding it, as loom's interrupted virtual thread queues its continuation; the lend is
+keyed to the `Completable`, so a racing `complete()` queues no second one. The worker waits for
+that lend ignoring further interrupts, and throws `InterruptedException` inside the lent window;
+the API turns it into a `WaitDiedException`. A value
+that arrived meanwhile wins, the flag set again, as `CompletableFuture.get()` does; a flag already
+set when `park()` is called throws at once, nothing released. The lender waits out the hand back
+ignoring interrupts and sets its own flag again after, as loom's `join()`.
+
+**A parked worker ends with its anchor** (`D_anchored_wait`): its wait fails when the anchor
+detaches, and it unwinds through `WaitDiedException`; session destroy and tab close both reach it
+(`R_session_destroy_detaches`). A closed `@PreserveOnRefresh` tab is noticed only at heartbeat
+expiry (~15 min by default), its worker held until then - accepted 2026-12-02 with no mechanism of
+its own: loom waits just as long, paying in heap where this runner pays in a thread.
+
+**Service destroy interrupts every live worker of the service** (agreed 2026-12-02). A parked
+worker is a GC root, where loom's parked virtual thread is plain heap reachable only from the
+session; an undeploy that persists sessions rather than destroying them (Tomcat's `StandardManager`
+default) detaches no anchor, so the workers and the webapp classloader would leak, Tomcat warning.
+So a `VaadinServiceInitListener` in `META-INF/services` (as loom's `SessionLockCheck`) adds a
+service-destroy listener that interrupts them, and the interrupt path above does the rest. That
+takes a set of live fibers in the runner - not the per-UI or per-session registry `D_anchored_wait`
+rejects as a second signal ending waits, but a release of threads only this runner has, at an event
+no anchor sees; `D_anchored_wait` gets that clause at graduation. Not a session hook: session
+destroy already reaches a worker through its anchor, and passivation is container-specific -
+Tomcat's `StandardManager` passivates before persisting, Jetty's default session cache does neither
+on stop (both from memory, unverified) - while servlet destroy runs on every undeploy. Verified on
+a real Tomcat after the prototype.
+
+## The prototype
+
+Agreed 2026-12-02: a quick and dirty prototype first, the lock and the servlet copied from loom. A
+fundamental blocker pauses it, and what we learned is written down here; otherwise it gets
+refactored afterwards (`Q_lock_sharing`).
+
+- **Copied, not depended on**: loom compiles with `--release 21`, its `META-INF/services` would put
+  a second runner on the classpath (`D_spi_exactly_one`), and its constructor refuses JDK < 24. The
+  copy - `VirtualThreadAwareLock`, `LoomVaadinServlet`, its service, `SessionLockCheck` and the test
+  fixture `MockVirtualThreadAwareServlet` - changes the package and little else, so a `diff`
+  against loom's shows what a shared version must abstract.
+- **Scope**: the module `vaadin-uifiber-platform` with `PlatformUIFiberRunner` and a
+  `PlatformTckTest` - the TCK is the oracle; then a testapp and its browser test. The
+  service-destroy cleanup waits.
+- **A blocker** is the TCK failing in a way only an SPI change fixes, or a Vaadin path on the
+  worker that loom's pretend mode never met. The lock is an unlikely place for one: loom already
+  runs pretend mode on a thread other than the lock's owner - a virtual thread is a different
+  `Thread` than its carrier. The risk is the handshake: every lend crosses threads, and a lost hand
+  back leaves the lender waiting forever, holding the lock - a frozen session. Engineering, not a
+  blocker.
+
+### What it showed (2026-12-02)
+
+- **No blocker.** The TCK passes unchanged on JDK 21 and 25 - the same test cases as loom's,
+  `canParkInsideMonitors()` at its default `true`, so on 21 too - and so do `testapp-platform`'s
+  Karibu tests and its 17 browser tests. That closes `Q_karibu_determinism`: every segment runs
+  inside the test thread's drain.
+- **Virtual request threads work**: `testapp-platform` keeps Vaadin Boot's default, Jetty serving
+  requests from virtual threads, so every lend in its browser tests came from a virtual lender.
+- **The copy needed no change**: the four copied classes are loom's but for `Loom` → `Platform` in
+  names and messages - the lock included. Evidence for `Q_lock_sharing`.
+- **The pretend hold stays through a park**, left only at the end of `body`: nothing runs on the
+  worker between its hand back and the next lend, and the hold's depth survives the park as in
+  loom's virtual thread. Leaving it at a park too, as planned, was stricter than needed.
+- **The interrupt needs a `Thread` subclass**, `FiberThread`, whose `interrupt()` queues the lend on
+  the interrupting thread. Queued by the woken worker instead, it races the interrupter's next
+  drain: the TCK's `interruptedParkThrowsWaitDiedExceptionWithTheFlagRestored` roundtrips right
+  after `interrupt()`.
+- **The handshake** is one turn flag under a `ReentrantLock`: a lend is a stored turn, so one
+  arriving before the worker waits is harmless; a lend is claimed per `Completable`, at most once,
+  only while the worker is parked on it. `PlatformUIFiberRunnerTest` covers the stale lend of a
+  `complete()` before its `park()`, a flag set before the park, and an interrupt racing a value in
+  both orders.
+- **No TCK test leaves a thread behind**: `PlatformTckTest`'s check passes on every one, and fails
+  on an SPI-level park nobody wakes.
+
+Why a lend is keyed to its `Completable`, for `WakeUp`'s doc comment at graduation: no background
+thread can complete while the worker runs - `complete()` needs the session lock, the lender holds
+it for the whole segment, and a lock-less caller's `session.access` runs at the drain after the
+hand back - so only the fiber itself completes before a park, on its own `Completable`. A lend
+keyed to the fiber would outlive that park: completing `c1` queues one, `c1.park()` returns at
+once, the fiber parks on `c2`, and the stale lend wakes it there with `c2` never completed.
+
+Still to do: the cost per parked fiber and per click (a thread start plus the handoff) measured on
+the testapp; the service-destroy cleanup, checked on a real Tomcat; `testapp-platform`'s browser
+tests as a CI job beside loom's; the module map and the README; then the `Q_lock_sharing` refactor.
 
 ## Open questions
 
 - **`Q_lock_sharing`** - the wrapper is loom's, keyed to a platform worker instead of a virtual
-  thread. Copy it (pre-1.0; two copies drift), extract a small published module both runners
-  depend on, or move it into the SPI module (then on every app's classpath, while the SPI is what a
-  runner implements, `D_spi_split`)? If shared, the servlet can be too: an app switching runners
-  would keep its servlet - **One API, any runner** reaching the wiring.
-- **`Q_lend_handshake`** - the races to get right, best as one small state machine with a test per
-  race:
-  - the worker must leave pretend mode *before* handing back, at a park and at the end of `body`:
-    the lender may release the lock the moment it is back, and a worker still pretending would run
-    as co-owner of a lock nobody holds;
-  - `complete()` before `park()` - a background thread completing while the fiber still runs:
-    `park()` then returns at once, and the lend its `complete()` queued must find nothing to lend
-    and do nothing.
-- **`Q_interrupt`** - the worker parks on its own wake-up, not on the session lock, so an interrupt
-  wakes it without a lender, and it must not run on. Either park uninterruptibly and turn the
-  interrupt into a `fail()` routed through `session.access`, or catch it in `park()`, queue its own
-  lend and wait for it, then throw inside the lent window - as loom's interrupted virtual thread
-  resumes through an access task. Who interrupts: app code, a pool's `shutdownNow()`.
-- **`Q_thread_leak`** - a parked worker is a GC root, where loom's parked virtual thread is plain
-  heap reachable only from the session. A container undeploy that persists sessions rather than
-  destroying them (Tomcat's `StandardManager` default) never detaches the anchors: the workers and
-  the webapp classloader leak, and Tomcat warns. Fix: a `VaadinServiceInitListener` in
-  `META-INF/services` (as loom's `SessionLockCheck`) adding a service-destroy listener that fails
-  every parked fiber. A runner-internal registry for shutdown only - check it against
-  `D_anchored_wait`'s "no registry, no backstop".
-- **`Q_cancellation`** - mostly answered by the anchor model (`D_anchored_wait`): a parked worker
-  is released because its future is cancelled when its anchor dies, and it unwinds through
-  `WaitDiedException`; session destroy and tab close both reach it (`R_session_destroy_detaches`).
-  Left: a closed `@PreserveOnRefresh` tab is noticed only at heartbeat expiry (~15 min by default),
-  its worker held until then - price it in `Q_scale_budget`.
-- **`Q_worker_pool`** - one pool per session, per UI, or app-wide? Leaning app-wide, cached (idle
-  threads die), **unbounded**: a bounded pool, exhausted, blocks `runUntilFirstPark`'s caller - a
-  request - forever. WARN past a threshold instead. Name each worker after its fiber while it runs
-  one, so a thread dump says which UI a parked worker belongs to. A fiber that never parks still
-  costs a handoff - two context switches.
-- **`Q_scale_budget`** - one parked platform thread per open dialog per user, held for human
-  think-time: its committed stack and a kernel thread. Pick and state the number we accept in the
-  README, rather than discovering it.
-- **`Q_karibu_determinism`** - dissolved by the design, unverified: every segment runs inside the
-  test thread's drain, so after `_click` + `clientRoundtrip()` the worker is parked or done. The
-  TCK running on this runner is the proof.
-- **`Q_module_name`** - `vaadin-uifiber-session-unlock` (README, `D_pluggable_runner`,
-  `D_anchored_wait`, `D_run_until_park`, `D_loom_holds_the_lock`, `live-demo.md`) no longer fits:
-  nothing here unlocks the session. Martin calls it "the platform threads runner":
-  `vaadin-uifiber-platform`? `-threads`? The package follows,
-  `com.github.mvysny.blockingdialogs.uifiber.<x>`.
+  thread. A copy for the prototype (agreed 2026-12-02); the choice waits until it works. Keep the
+  copy (pre-1.0; two copies drift), extract a small published module both runners depend on, or
+  move it into the SPI module (then on every app's classpath, while the SPI is what a runner
+  implements, `D_spi_split`)? The wrapper is runner-neutral already: `VirtualThreadAwareLock` keys
+  its pretend hold to a plain `ThreadLocal`, virtual threads only in its names and messages. If
+  shared, the servlet can be too: an app switching runners would keep its servlet - **One API, any
+  runner** reaching the wiring.
 
 ## Testing
 
@@ -138,7 +203,10 @@ A `UIFiberRunnerTck` subclass (`vaadin-uifiber-tck`) runs the SPI contract and t
 unchanged - `KeepsTheLockTests` and `VirtualDrainerTests` included, `canParkInsideMonitors()` at its
 default `true` on every JDK. A testapp of its own with a `DemoTest` subclass (`D_demo_per_runner`).
 On top, its own tests: each `Q_lend_handshake` race, an interrupted park, the service-destroy
-cleanup, a virtual lender.
+cleanup, a virtual lender. An `@AfterEach` in `PlatformTckTest` asserts that no
+`blocking-dialogs-ui-fiber-*` thread outlives its test: loom forgives a parked fiber nobody wakes -
+it is garbage - where here it is a leaked thread, so the check catches every path a wake-up never
+takes. And the cost per parked fiber, measured on the testapp, for the README.
 
 ## Probing in a browser
 

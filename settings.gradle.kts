@@ -9,7 +9,9 @@ include(
     "vaadin-blocking-listeners",
     "vaadin-uifiber-spi",
     "vaadin-uifiber-loom",
+    "vaadin-uifiber-platform",
     "vaadin-uifiber-tck",
     "testapp-common",
     "testapp-loom",
+    "testapp-platform",
 )

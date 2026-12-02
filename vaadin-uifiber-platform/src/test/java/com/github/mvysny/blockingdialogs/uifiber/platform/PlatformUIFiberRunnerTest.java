@@ -1,0 +1,135 @@
+/*
+ * Copyright 2026 Martin Vysny
+ *
+ * Licensed under the Apache License, Version 2.0. See the LICENSE file in the
+ * project root for the full license text.
+ */
+package com.github.mvysny.blockingdialogs.uifiber.platform;
+
+import com.github.mvysny.blockingdialogs.uifiber.spi.Completable;
+import com.github.mvysny.blockingdialogs.uifiber.tck.UIFiberRunnerTck;
+import com.github.mvysny.kaributesting.v10.MockVaadin;
+import com.github.mvysny.kaributesting.v10.Routes;
+import com.vaadin.flow.server.VaadinSession;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/**
+ * What only the platform runner does - the races of its lend handshake - driven through the SPI
+ * under Karibu; {@link PlatformTckTest} runs the contract. The test thread holds the session lock,
+ * so it is every lender: {@code runUntilFirstPark}'s caller, and the drainer of each roundtrip.
+ */
+public class PlatformUIFiberRunnerTest {
+    private static final Routes ROUTES = new Routes().autoDiscoverViews(UIFiberRunnerTck.class.getPackageName());
+
+    private final PlatformUIFiberRunner runner = new PlatformUIFiberRunner();
+
+    /**
+     * What the UI fibers of a test did, in order.
+     */
+    private final List<String> log = new CopyOnWriteArrayList<>();
+
+    private VaadinSession session;
+
+    @BeforeEach
+    public void setupVaadin() {
+        final MockVirtualThreadAwareServlet servlet = new MockVirtualThreadAwareServlet(ROUTES);
+        MockVaadin.setup(servlet.getUiFactory(), servlet);
+        session = VaadinSession.getCurrent();
+    }
+
+    @AfterEach
+    public void tearDownVaadin() {
+        MockVaadin.tearDown();
+    }
+
+    /**
+     * A lend keyed to the fiber rather than to its {@code Completable} would wake the second park
+     * with nothing to return.
+     */
+    @Test
+    public void completingBeforeTheParkQueuesNoLendForTheNextPark() {
+        final AtomicReference<Completable<String>> second = new AtomicReference<>();
+        runner.runUntilFirstPark(session, () -> {
+            final Completable<String> first = runner.newCompletable(session);
+            first.complete("one");
+            log.add(park(first));
+            second.set(runner.newCompletable(session));
+            log.add(park(second.get()));
+        });
+        MockVaadin.clientRoundtrip();
+        assertEquals(List.of("one"), log);
+
+        second.get().complete("two");
+        MockVaadin.clientRoundtrip();
+        assertEquals(List.of("one", "two"), log);
+    }
+
+    @Test
+    public void anInterruptBeforeTheParkThrowsAtOnceKeepingTheLock() {
+        runner.runUntilFirstPark(session, () -> {
+            Thread.currentThread().interrupt();
+            try {
+                runner.newCompletable(session).park();
+                log.add("returned");
+            } catch (InterruptedException e) {
+                log.add("interrupted, flag " + Thread.currentThread().isInterrupted());
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+        });
+        // the whole fiber ran within runUntilFirstPark: no park, no roundtrip
+        assertEquals(List.of("interrupted, flag false"), log);
+    }
+
+    @Test
+    public void aValueBeforeTheInterruptWinsTheFlagKept() {
+        final Completable<String> wakeUp = parkAndLogFlag();
+        wakeUp.complete("value");
+        fiber.get().interrupt();
+        MockVaadin.clientRoundtrip();
+        assertEquals(List.of("value, flag true"), log);
+    }
+
+    @Test
+    public void aValueAfterTheInterruptWinsTheFlagKept() {
+        final Completable<String> wakeUp = parkAndLogFlag();
+        fiber.get().interrupt();
+        wakeUp.complete("value");
+        MockVaadin.clientRoundtrip();
+        assertEquals(List.of("value, flag true"), log);
+    }
+
+    private final AtomicReference<Thread> fiber = new AtomicReference<>();
+
+    /**
+     * Starts a UI fiber that parks, then logs what the park returned and the interrupt flag.
+     *
+     * @return what it parks on
+     */
+    private Completable<String> parkAndLogFlag() {
+        final AtomicReference<Completable<String>> wakeUp = new AtomicReference<>();
+        runner.runUntilFirstPark(session, () -> {
+            fiber.set(Thread.currentThread());
+            wakeUp.set(runner.newCompletable(session));
+            final String value = park(wakeUp.get());
+            log.add(value + ", flag " + Thread.currentThread().isInterrupted());
+        });
+        return wakeUp.get();
+    }
+
+    private static <R> R park(Completable<R> wakeUp) {
+        try {
+            return wakeUp.park();
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+    }
+}
