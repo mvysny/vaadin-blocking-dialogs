@@ -104,12 +104,15 @@ marker already says where a claim came from, so the prose doesn't repeat it.
 
 - `AbstractNavigationStateRenderer.disconnectElements` removes the preserved chain's root from the
   old UI, moves the old UI's other children to the new one (`moveElementsFrom`), then calls
-  `prevUi.close()`; the chain re-attaches later in that navigation. **[src, Vaadin 25.3.0]**
+  `prevUi.close()`; the chain re-attaches later in that navigation. **[src, Vaadin 25.3.0 and Flow
+  24.10.19, the same code]**
 - Each moved child (dialog, notification) is detached, then appended to the new UI in the same
-  call; its attach listeners see `isInitialAttach() == true`. **[src, Vaadin 25.3.0]**
+  call; its attach listeners see `isInitialAttach() == true`. **[src, Vaadin 25.3.0 and Flow
+  24.10.19, the same code]**
 - With a push connection, `UI.close()` runs the pending access tasks: a `session.access` queued on
   detach runs inside `disconnectElements`, and sees a moved dialog attached, the chain detached.
   **[verified 2026-09-24, Vaadin 25.3.0, Karibu 2.7.3]**
+- `UI.close()` is the same code in Flow 24.10.19. **[src]**
 - When the window name is not known yet, the navigation first fetches it in a round trip; until
   then the chain stays on the old UI. **[src, Vaadin 25.3.0]**
 - The unload beacon does not close the old UI of a preserved view, so a closed tab of a preserved
@@ -144,6 +147,22 @@ marker already says where a claim came from, so the prose doesn't repeat it.
 - Jetty, as Vaadin Boot 13.8 runs it, stops without destroying the sessions: a UI fiber parked on a
   dialog stays parked past the server's stop. **[verified 2026-12-02, Jetty 12.1.15 —
   `PlatformUndeployTest` with `ServiceDestroyCleanup` unregistered]**
+
+## R_thread_cost — what a platform thread costs to start, and to keep parked
+
+- Starting a platform thread and joining it takes 140-200 µs; a cached `ThreadPoolExecutor`'s
+  `submit()` + `get()` 20-40 µs; a virtual thread's start + join 20 µs; a turn passed to a live
+  platform thread and back 18 µs. Runs on the VM differed
+  by up to 70%. **[verified 2026-12-02, JDK 25, an 8-vCPU VM, a throwaway benchmark]**
+- A parked platform thread keeps committed the deepest stack it reached before the park: a stack
+  page once touched stays committed. **[verified 2026-12-02, JDK 25, native memory tracking]**
+- The committed stack per parked thread falls with the count - 66 KB each at 2,000 parked threads,
+  31 KB at 10,000, each parked a few frames below a Vaadin listener. **[verified 2026-12-02, JDK
+  25, native memory tracking, `FiberCostTest`]**
+- The fall is the JIT's: the first threads run their frames interpreted, which are larger than
+  compiled ones. **[unverified]**
+- Of the default `-Xss`, 1 MB, only what is touched is committed; the rest is reserved address
+  space. **[verified 2026-12-02, JDK 25, native memory tracking]**
 
 ## R_vt_unmount_ends_segment — loom: every unmount returns a virtual thread's continuation to its carrier, not only a park
 

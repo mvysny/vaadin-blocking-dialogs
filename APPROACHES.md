@@ -3,7 +3,7 @@
 Every way we know of to make a Vaadin Flow listener wait for a dialog's answer -
 `if (confirm("Delete?")) delete();` - what each one does, whether it works, how we know, and which
 runner of this library implements it. Most are not implemented: of the nine, this library ships
-one and plans one. On top of either, an opt-in jar lets approach 1's code run
+two. On top of either, an opt-in jar lets approach 1's code run
 [as written](#writing-approach-1-on-top-vaadin-blocking-listeners).
 
 Vaadin's own way is not to block at all: the dialog's listeners carry the logic on. That is the
@@ -39,7 +39,7 @@ safely. Every approach below that works needs `@Push`.
 | 5 | Pool thread awaits a `Condition` of the lock | yes | yes | no | a pool thread | the blocking is built into each dialog | - |
 | 6 | Virtual thread, run as access tasks | yes | yes | yes | nothing: heap | Java 24+, `--add-opens`, a servlet | `vaadin-uifiber-loom` |
 | 7 | Pool thread, lent the lock through a `Condition` | yes | yes | yes | a pool thread | another tab's request can slip in at a handoff | idea |
-| 8 | Pool thread, co-owner of the lock its caller lends | yes | yes | yes | a pool thread | a servlet | planned |
+| 8 | A thread of its own, co-owner of the lock its caller lends | yes | yes | yes | a platform thread | a servlet | `vaadin-uifiber-platform` |
 | 9 | Kotlin coroutines | yes | yes | ? | nothing: heap | Kotlin; `suspend` all the way up | out of scope |
 
 Each section below ends with how we know: measured in a browser, read in the source of Vaadin or
@@ -211,22 +211,26 @@ to the browser.
 
 *How we know:* a design, neither built nor probed.
 
-### 8. Pool thread, co-owner of the lock its caller lends - planned
+### 8. A thread of its own, co-owner of the lock its caller lends - `vaadin-uifiber-platform`
 
-As 7, but the lender keeps the lock and just waits, and a session-lock wrapper makes the pool
-thread the lock's co-owner meanwhile - the wrapper loom already uses for its virtual threads. The
-lock never goes free between steps, so nothing gets in between them at all - not even 7's other
-tab. Loom already runs this very
-shape when the thread running its access task is itself virtual: a platform thread carries the
-step while the virtual thread waits, holding the lock.
+As 7, but the lender keeps the lock and just waits, and a session-lock wrapper makes the code's
+thread the lock's co-owner meanwhile - the wrapper loom uses for its virtual threads. The lock
+never goes free between steps, so nothing gets in between them at all - not even 7's other tab.
+Each piece of blocking code gets a platform thread of its own, started for it and gone when it
+ends, so nothing it leaves in a thread-local reaches the next. Loom runs this very shape when the
+thread running its access task is itself virtual: a platform thread carries the step while the
+virtual thread waits, holding the lock.
 
-Against 6: no JDK floor of its own beyond the API's Java 17, no `--add-opens`, nothing pins, and a
-waiting dialog shows in `jstack`. It keeps 6's servlet. The cost is one platform thread per open
-dialog, held while the user thinks - and for a tab closed on a `@PreserveOnRefresh` route, until
-the session notices the missed heartbeats, about 15 minutes by default. HTTP threads are held only
-while a step runs, as by any listener.
+Against 6: no JDK floor of its own beyond the API's Java 17, no `--add-opens`, nothing pins, HTTP
+requests may run on virtual threads, and a waiting dialog shows in `jstack`. It keeps 6's servlet.
+The cost is one platform thread per open dialog, held while the user thinks - and for a tab closed
+on a `@PreserveOnRefresh` route, until the session notices the missed heartbeats, about 15 minutes
+by default - and a thread start for every piece of blocking code. HTTP threads are held only while
+a step runs, as by any listener.
 
-*How we know:* a design, not built yet.
+*How we know:* the test suite every runner must pass, the runner's own tests, and the demo clicked
+through in Chromium, its requests served by virtual threads. The
+[README](README.md#choosing-a-runner) has what it costs.
 
 ### 9. Kotlin coroutines
 
@@ -255,8 +259,8 @@ button.addClickListener(e -> {
 
 It hooks Flow's RPC dispatch, where everything the browser sends arrives - a click, a value change,
 a `@ClientCallable` method, a navigation - and runs each in a UI fiber, inside the request until it
-ends or first waits. So it rides on whichever runner the app has, approach 6 today and 8 once
-built, and keeps that runner's guard against rapid actions.
+ends or first waits. So it rides on whichever runner the app has, approach 6 or 8, and keeps that
+runner's guard against rapid actions.
 
 Why every listener, rather than only those that block: a stack already running can't move to
 another thread, so a listener must be in a UI fiber before it knows whether it will block. The cost

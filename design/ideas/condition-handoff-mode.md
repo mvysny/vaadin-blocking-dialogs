@@ -1,15 +1,16 @@
 # A servlet-free mode: the session lock lent through a `Condition`
 
-Approach 7 of `APPROACHES.md`: the runner of `platform-thread-runner.md`, but the lender really
-releases the session lock and the worker really takes it, through `Condition`s of the session lock
-itself - so no lock wrapper and no servlet. For an app to which the servlet, or the
-`getSessionLock()` override, is a step too far. Only what differs from `platform-thread-runner.md`
-is here; everything else - the lend design, the worker pool, the thread leak, cancellation, scale,
-the Java 17 floor - is shared and lives there.
+Approach 7 of `APPROACHES.md`: the platform runner (`vaadin-uifiber-platform`), but the lender
+really releases the session lock and the worker really takes it, through `Condition`s of the
+session lock itself - so no lock wrapper and no servlet. For an app to which the servlet, or the
+`getSessionLock()` override, is a step too far. Only what differs from that runner is here;
+everything else - the lend, a thread per UI fiber, the service-destroy cleanup, cancellation,
+scale, the Java 17 floor - is shared and lives in `D_platform_lends_the_lock`,
+`design/architecture.md` and `PlatformUIFiberRunner`.
 
-Not before that runner exists. Graduates as its mode (or a runner of its own) into a `D_` and its
-configuration's doc comment; rejected, as a why-not clause in that runner's `D_`: why no
-servlet-free mode.
+Graduates as its mode (or a runner of its own) into a `D_` and its configuration's doc comment;
+rejected, as a sharper why-not clause in `D_platform_lends_the_lock`, which already says why the
+runner doesn't hand the lock over this way.
 
 ## The handoff
 

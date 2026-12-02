@@ -19,13 +19,16 @@ Blocking a Vaadin listener takes two things at once: the code parks until the us
 the session lock is released so the dialog reaches the browser and the answering click can be
 processed. Two mechanisms do that, and each pays what the other doesn't. Virtual threads park
 without holding a thread, but need JDK 24+ (`R_vt_pinning`), reflection into the JDK plus
-`--add-opens` (`R_vt_scheduler`), a session-lock wrapper (`R_vt_lock_identity`) and platform request
-threads. A platform thread parked with the session lock released needs none of that, but holds one
-thread per open dialog and must run on a worker so the request can respond
-(`R_async_push_no_response`). So app code sees only `vaadin-blocking-dialogs`, and the runner is
-picked where the app is wired (**One API, any runner**). Why not loom only: its JDK floor and its
-reach into JDK internals are what a conservative line-of-business app cannot take. Why not
-session-unlock only: it is one probe old, and gives up virtual threads' scale. The cost we carry:
+`--add-opens` (`R_vt_scheduler`) and platform request threads. A platform thread of its own per UI
+fiber needs none of that, but holds a thread per open dialog, and starts one for every UI fiber
+(`R_thread_cost`); it runs apart from the request thread, so the request can respond
+(`R_async_push_no_response`). Both run a fiber's segment while another thread holds the session
+lock on its behalf, through the one wrapper they share (`D_shared_session_lock`). So app code sees
+only `vaadin-blocking-dialogs`, and the runner is picked where the app is wired (**One API, any
+runner**). Why not loom only: its JDK floor and its reach into JDK internals are what a
+conservative line-of-business app cannot take. Why not the platform runner only: it gives up
+virtual threads' scale - a parked thread's stack and its kernel thread where loom parks about a
+kilobyte - and every click under `vaadin-blocking-listeners` pays a thread start. The cost we carry:
 the API is only what every runner can implement — the SPI's two calls (`D_spi_split`) — and a UI
 fiber may not lean on what one runner gives for free, such as a bare `future.get()` that loom
 tolerates.
@@ -97,8 +100,10 @@ client sends in one request (`R_batched_clicks`): plain Vaadin runs both too, an
 Code after the call sometimes must see what the UI fiber did. SB-Emulators runs every Swing listener
 as a UI fiber, follows it with an epilogue that reconciles state, and its tests read that state
 without a Karibu lookup — the only thing draining the access queue after `_click`. Draining it at
-the call site works under loom by accident and not under session-unlock (**One API, any
-runner**), whose request owes the first-park wait of `D_input_exclusion` anyway. Why not make
+the call site starts the UI fiber before the listener returns, which `runLater` doesn't promise: it
+works on both runners by accident, and a third might not (**One API, any runner**). Every runner's
+`runUntilFirstPark` returns at the first park anyway (`D_input_exclusion`), so the promise costs
+none of them anything. Why not make
 `runLater` wait: inside a UI fiber it can't — the new UI fiber needs the lock its caller holds — so
 `runUntilPark` runs it inline, parks included. A different promise, a different name, as
 `UI.accessSynchronously` beside `UI.access`. Why loom mounts the first segment on the caller
@@ -203,8 +208,9 @@ in identifiers too (`checkInUIFiber`), and the code handed in is its `body`.
 ## D_runner_owns_park — Why does the runner make the thing a UI fiber parks on, rather than the fiber parking on the app's `Future`?
 
 A park is where the session lock is released, and releasing it is the runner's craft: loom
-unmounts; a platform-thread runner `await()`s a `Condition` of the session's lock, which releases
-every hold without a drain or a push (`R_unlock_pushes`) — hold counting for free. So
+unmounts; the platform runner hands its turn back to the thread that lent it the lock
+(`D_platform_lends_the_lock`); either way the thread holding the lock carries on, and its ultimate
+unlock drains and pushes (`R_unlock_pushes`). So
 `UIFiberRunnerSpi.newCompletable` hands out a `Completable` the runner implements, and every
 `Completable.park()` releases the lock while nothing else does: IO, a bare `future.get()` and a
 `Thread.sleep()` keep it (`D_loom_holds_the_lock`). That also makes the first park, where
@@ -258,7 +264,7 @@ costs a platform thread per IO wait — what a plain listener and Swing's EDT pa
 thread-owned and the response needs it anyway. Loom's "a park holds no thread" is for waiting on a
 human. Accepted, two new deadlocks. A UI fiber waiting on what a parked one holds — a row locked
 across a `confirm()` while another tab of the session updates it — waits out the DB's lock
-timeout, as on session-unlock, and as Swing with a `DOCUMENT_MODAL` dialog. A Java monitor held
+timeout, as on the platform runner, and as Swing with a `DOCUMENT_MODAL` dialog. A Java monitor held
 across a park has no timeout, and freezes the session for good where Swing's one EDT would re-enter
 it; the fix is the app's: decide under the lock, ask outside it. A UI fiber waiting on
 a lock its own carrier holds — a listener inside `synchronized (cache)` calling `runUntilPark`, the
@@ -266,6 +272,44 @@ body taking `cache` too — never ends; Swing's EDT would re-enter it, being one
 session lock is spared: `UIFiberSessionLock` makes the UI fiber its carrier's co-owner. Why a
 WARN watchdog (`LOCK_HOLD_WARN_SECONDS`) rather than thread dumps: the JVM sees no Java-level
 cycle, and the stuck line sits on a virtual thread `jstack` omits.
+
+## D_platform_lends_the_lock — Why does the platform runner run a UI fiber only while a thread holding the session lock lends it its turn, rather than let the fiber take the lock itself?
+
+Each UI fiber is a platform thread of its own that runs only while a thread holding the session lock
+lends it its turn and waits (`PlatformUIFiberRunner`), the fiber co-owning the lock meanwhile
+(`D_shared_session_lock`). So the lock never goes free between a listener and the fiber's first
+segment, nor between a wake and the woken segment, and the SPI's contract holds as written: the
+runner passes the TCK unchanged. The fiber never drains and never pushes - the lender's ultimate
+unlock does, after the segment. IO, a `sleep` or a bare `future.get()` keep the lock with nothing
+added: the lender waits for a park or an end, and a platform thread doesn't unmount, so loom's held
+carrier and its watchdog have no counterpart (`D_loom_holds_the_lock`), and a stuck fiber shows in
+`jstack`. Any thread can lend, a virtual request thread too. It is loom's own shape when a
+virtual thread drains: that one waits, holding the lock, while a platform thread carries the
+segment.
+
+Why not let the fiber take the lock itself whenever it wins it, as approaches 4 and 5 of
+`APPROACHES.md` do: the click's request responds before the dialog opens, so a double click runs the
+action twice (`D_input_exclusion`), and another request may run before the woken code
+(`D_wake_is_access_task`). Why not lend through a `Condition` of the session lock, the fiber really
+owning it, which needs no servlet (approach 7, weighed 2026-11-30): a `ReentrantLock` can't be
+handed to a chosen thread, so at each handoff it is free for an instant. A thread queued ahead of
+the fiber - another tab's request, a heartbeat - goes first, a background `ui.access` can barge in,
+and its ultimate unlock pushes the listener's half-done state; a fair lock still lets the queued go
+first. Shipping that as a servlet-free mode means loosening the SPI's contract.
+
+Why a fresh thread per UI fiber, gone when `body` ends, rather than a pool: a thread-local one fiber
+leaves behind - the app's own, the MDC, a missed cleanup - never reaches the next fiber, possibly
+another user's. A pooled request thread carries such leftovers too, but loom's fresh virtual threads
+don't, and switching runners must not change it (**One API, any runner**). A pool would cut a UI
+fiber's start to a fraction of a thread start (`R_thread_cost`), a saving no app has shown to matter
+yet; and a bounded pool, once exhausted, would block `runUntilFirstPark`'s caller - a request - for
+good.
+
+The cost: a platform thread per open dialog, its stack committed as deep as the code went before it
+parked (`R_thread_cost`); a thread start per UI fiber, every click under `vaadin-blocking-listeners`;
+and a hand back lost to a bug freezes the session, the lender waiting for good with the lock held.
+A parked fiber's thread is a GC root, where loom's is garbage once its session goes - hence the
+runner's set of live fibers (`D_anchored_wait`).
 
 ## D_demo_per_runner — Why are the demo and every runner-neutral test one shared source, run by an abstract class each runner extends, rather than a copy per runner?
 
@@ -393,9 +437,9 @@ whether a dialog ran first; fired from the UI fiber, the event would arrive off 
 and after a park past `RpcInvocationEndedEvent`, both against its contract (`R_rpc_dispatch`). The
 ended event, at the first park, still times what the events are for: the session lock held.
 
-## D_vaadin_floor — Why do the API, the SPI and loom run on Vaadin 24 while `vaadin-blocking-listeners` needs 25, checked by compiling against 24 rather than testing on it?
+## D_vaadin_floor — Why do the API, the SPI and the runners run on Vaadin 24 while `vaadin-blocking-listeners` needs 25, checked by compiling against 24 rather than testing on it?
 
-Vaadin 24 on Java 17 is where a Swing app moving to the web often lands, and the three need nothing
+Vaadin 24 on Java 17 is where a Swing app moving to the web often lands, and they need nothing
 25 adds: a `ConfirmDialog` the app closes is noticed through its `opened` property, which both
 have, not 25's `ClosedEvent` (`R_confirm_dialog_close`). The listeners jar needs 25 twice over:
 its `RpcInvocationHandler` takes Jackson 3's `JsonNode`, elemental's `JsonObject` on 24, and it
@@ -407,4 +451,5 @@ compile against 24 rather than test on it: every test, the TCK and the demo run 
 Vaadin 25 needs Java 21, and the TCK covers the listeners jar too, so a run on 24 means a TCK
 without it. Compiling against the floor fails on a 25-only call - it caught `addClosedListener` -
 and the tests on 25 fail on a 24 API that 25 dropped. Neither catches 24 behaving differently at
-runtime: `R_preserve_migration` was checked on 25 alone.
+runtime, so where the API leans on how Vaadin behaves, 24's source is read too
+(`R_preserve_migration`).

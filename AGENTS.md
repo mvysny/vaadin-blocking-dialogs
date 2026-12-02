@@ -5,7 +5,7 @@
 A library that lets Vaadin Flow code block on a dialog - `if (confirm("Delete?")) delete();` - the
 way Swing's `JOptionPane` does, instead of splitting the logic into callbacks. The code is suspended
 until the user answers while the browser keeps receiving UI updates. How it is suspended is a
-pluggable runner: virtual threads, or a platform thread parked with the session lock released.
+pluggable runner: virtual threads on Java 24+, or plain platform threads on Java 17+.
 
 ## Promises
 
@@ -16,10 +16,11 @@ pluggable runner: virtual threads, or a platform thread parked with the session 
 
 | File | Owns | Loaded |
 |---|---|---|
-| `README.md` | the pitch, the modules, the requirements an app must meet, how it behaves, how to run the demo | — |
+| `README.md` | the pitch, the modules, choosing a runner and what each costs, the requirements an app must meet, how it behaves, how to run the demo | — |
 | `APPROACHES.md` | every way to block a Vaadin listener on a dialog, for app developers: what happens, how we know, which runner implements it | — |
 | `CONTRIBUTING.md` | the release steps | — |
 | `AGENTS.md` (this) | promises, invariants, the module map, conventions, commands | every turn |
+| `design/architecture.md` | how the pieces compose: the wiring, and a UI fiber's segments through the session lock | lazy |
 | `design/decisions.md` | why this and not that — `D_` entries, FAQ-shaped | lazy |
 | `design/research.md` | what Vaadin and the JDK actually do — `R_` entries, each claim with provenance | lazy |
 | `design/ideas/` | not-yet-acted-on ideas, one per file; deleted on graduation, their nuggets moved to the rows above | lazy |
@@ -65,10 +66,11 @@ Every fact lives in exactly one of these; the others link to it.
 
 ## Commands
 
-- `./gradlew` — clean + build (the default tasks): every module's tests but the browser ones, and `design/verify_design_tripwires.sh`. CI runs it on push and PR in production mode, JDK 21 and 25 × Oracle, Corretto, Temurin, plus the browser tests and the tripwire as jobs of their own (`.github/workflows/gradle.yml`).
-- `./gradlew :testapp-loom:browserTest` — the demo in headless Chromium (`HEADLESS=false` to watch), installing Playwright's Chromium first; a failure leaves a screenshot in `testapp-loom/build/agent-report/`.
+- `./gradlew` — clean + build (the default tasks): every module's tests but the browser ones, and `design/verify_design_tripwires.sh`. CI runs it on push and PR in production mode, JDK 21 and 25 × Oracle, Corretto, Temurin, plus the browser tests, once per runner, and the tripwire as jobs of their own (`.github/workflows/gradle.yml`).
+- `./gradlew :testapp-loom:browserTest` (or `:testapp-platform:`) — the demo in headless Chromium (`HEADLESS=false` to watch), installing Playwright's Chromium first; a failure leaves a screenshot in `testapp-<runner>/build/agent-report/`.
 - `./gradlew :vaadin-uifiber-loom:test --tests "*SomeTest"` — one test class by pattern.
-- `./gradlew :testapp-loom:run` — the demo in embedded Jetty, http://localhost:8080.
+- `./gradlew :testapp-loom:run` (or `:testapp-platform:`) — the demo in embedded Jetty, http://localhost:8080.
+- `./gradlew :testapp-loom:measure` (or `:testapp-platform:`) — what a UI fiber costs on that runner, printed: the README's numbers; `-Dmeasure.parked=10000` sets how many park.
 - `./gradlew clean build publish closeAndReleaseStagingRepositories` — release to Maven Central; the full steps are in `CONTRIBUTING.md`.
 
 ## Skills this project follows

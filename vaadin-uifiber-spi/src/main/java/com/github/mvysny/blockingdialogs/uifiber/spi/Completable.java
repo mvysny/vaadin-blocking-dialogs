@@ -47,10 +47,11 @@ public interface Completable<R> {
      * fiber that made this.
      * <p>
      * Releases every hold of the session lock while it waits, and takes them all again before it
-     * returns or throws. Outside {@link UIFiberRunnerSpi#runUntilFirstPark} it first drains the
-     * session's access tasks - a fiber this one woke, a {@code runLater} - and the fiber's changes so
-     * far reach the browser by the time it waits (the app has {@code @Push}); inside, the caller's
-     * unlock drains them and its response carries the changes. Already completed, it returns at once
+     * returns or throws. Outside {@link UIFiberRunnerSpi#runUntilFirstPark}, once it waits, the
+     * session's access tasks - a fiber this one woke, a {@code runLater} - run before the lock is
+     * really released, and the push that follows carries the fiber's changes so far (the app has
+     * {@code @Push}); inside, the caller's unlock drains them and its response carries the changes.
+     * Already completed, it returns at once
      * and releases nothing - no park at all, for {@link UIFiberRunnerSpi#runUntilFirstPark} neither.
      *
      * @return the value passed to {@link #complete}.

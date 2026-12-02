@@ -33,8 +33,13 @@ jobs:
       # JDK 21 pins (R_vt_pinning), which the loom runner refuses unless told otherwise
       run: ./gradlew clean build '-Pvaadin.productionMode' --no-daemon --no-watch-fs ${{ matrix.java < 24 && '-Dblockingdialogs.uifiber.loom.allowPinningJdk=true' || '' }}
 
-  # once, not per matrix cell: the runner's JDK-sensitivity is the Karibu tests' to catch
+  # once per runner, not per JDK: a runner's JDK-sensitivity is the Karibu tests' to catch
   browser-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [loom, platform]
+
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
@@ -49,13 +54,13 @@ jobs:
     - name: Browser tests
       # dev mode: the Vaadin plugin puts the production bundle into the jar alone, and the tests run
       # the app from its classes
-      run: ./gradlew :testapp-loom:browserTest --no-daemon --no-watch-fs
+      run: ./gradlew :testapp-${{ matrix.runner }}:browserTest --no-daemon --no-watch-fs
     - name: Upload DramaFinder's failure report
       if: failure()
       uses: actions/upload-artifact@v7
       with:
-        name: agent-report
-        path: testapp-loom/build/agent-report/
+        name: agent-report-${{ matrix.runner }}
+        path: testapp-${{ matrix.runner }}/build/agent-report/
 
   design-docs:
     runs-on: ubuntu-latest

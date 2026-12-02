@@ -36,7 +36,8 @@ import java.util.concurrent.locks.ReentrantLock;
  * {@code runUntilFirstPark}'s caller for the first segment, and the drainer of the access task a
  * {@code complete()} queued for every later one; meanwhile {@link UIFiberSessionLock} makes the
  * fiber the lock's co-owner. A {@code park()} hands the turn back, so the lock never goes free
- * between a lend and the segment it runs.
+ * between a lend and the segment it runs. The thread is started for its fiber and ends with
+ * {@code body}; why so, and why a lend: {@code D_platform_lends_the_lock}.
  * <p>
  * Registered in {@code META-INF/services}; app code calls {@code vaadin-blocking-dialogs}. The app
  * must serve itself from a {@link UIFiberVaadinServlet}, or install {@link UIFiberSessionLock}
@@ -275,6 +276,13 @@ public final class PlatformUIFiberRunner implements UIFiberRunnerSpi {
      * A park until a lend: {@code park()} hands the turn back and waits for it, and
      * {@code complete()} queues the lend as an access task - only if the fiber is parked on this very
      * wake-up, so that no lend outlives its park and wakes a later one.
+     *
+     * @implNote Keyed to the wake-up, not the fiber, since a fiber may complete its own wake-up
+     * before parking on it - the only one that can: {@code complete()} needs the session lock, held
+     * by the lender for the whole segment, and a lock-less caller's {@code session.access} runs at
+     * the drain after the hand back. A lend keyed to the fiber would outlive that park: completing
+     * {@code c1} queues one, {@code c1.park()} returns at once, the fiber parks on {@code c2}, and the
+     * stale lend wakes it there, {@code c2} never completed.
      */
     private static final class WakeUp<R> implements Completable<R> {
         private final Fiber fiber;

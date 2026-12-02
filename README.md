@@ -3,7 +3,7 @@
 A library that lets Vaadin Flow code block on a dialog - `if (confirm("Delete?")) delete();` - the
 way Swing's `JOptionPane` does, instead of splitting the logic into callbacks. The code is suspended
 until the user answers while the browser keeps receiving UI updates. How it is suspended is a
-pluggable runner: virtual threads, or a platform thread parked with the session lock released.
+pluggable runner: virtual threads on Java 24+, or plain platform threads on Java 17+.
 
 > **Pre-1.0.** The API is not settled yet and may break between releases.
 
@@ -19,19 +19,21 @@ doing it we know of: which work, which don't, and which this library implements.
 | `vaadin-blocking-listeners` | Optional, Vaadin 25+: runs every listener in a UI fiber, so it may block on a dialog as written. |
 | `vaadin-uifiber-spi` | The SPI a runner implements; your code never calls it. |
 | `vaadin-uifiber-sessionlock` | The session lock a UI fiber can take, and the servlet that installs it; every runner brings it along. |
-| `vaadin-uifiber-loom` | The virtual-thread runner, grown out of the [vaadin-loom](https://github.com/mvysny/vaadin-loom) prototype. |
-| `vaadin-uifiber-session-unlock` | Planned: parks an ordinary platform thread with the Vaadin session lock released - approach 8 in [APPROACHES.md](APPROACHES.md). |
+| `vaadin-uifiber-loom` | The virtual-thread runner, Java 24+, grown out of the [vaadin-loom](https://github.com/mvysny/vaadin-loom) prototype - approach 6 in [APPROACHES.md](APPROACHES.md). |
+| `vaadin-uifiber-platform` | The platform-thread runner, Java 17+: a platform thread per waiting dialog - approach 8 in [APPROACHES.md](APPROACHES.md). |
 
 Group id: `com.github.mvysny.vaadin-blocking-dialogs`. Not published: the `testapp-*` modules, the
 demo; and `vaadin-uifiber-tck`, the tests every runner passes.
 
 ## Installation
 
-Add the API and exactly one runner to your app, e.g. with Gradle:
+Add the API and exactly one runner to your app - see [Choosing a runner](#choosing-a-runner) - e.g.
+with Gradle:
 
 ```kotlin
 dependencies {
     implementation("com.github.mvysny.vaadin-blocking-dialogs:vaadin-blocking-dialogs:0.1")
+    // or vaadin-uifiber-platform
     implementation("com.github.mvysny.vaadin-blocking-dialogs:vaadin-uifiber-loom:0.1")
     // optional: every listener may block as written
     implementation("com.github.mvysny.vaadin-blocking-dialogs:vaadin-blocking-listeners:0.1")
@@ -46,6 +48,7 @@ or Maven:
     <artifactId>vaadin-blocking-dialogs</artifactId>
     <version>0.1</version>
 </dependency>
+<!-- or vaadin-uifiber-platform -->
 <dependency>
     <groupId>com.github.mvysny.vaadin-blocking-dialogs</groupId>
     <artifactId>vaadin-uifiber-loom</artifactId>
@@ -61,6 +64,29 @@ or Maven:
 
 Your app brings its own Vaadin, 24 or newer - 25 for `vaadin-blocking-listeners`; the library
 doesn't pull one in. It is compiled against Vaadin 24 and tested on 25.
+
+## Choosing a runner
+
+Your code is the same on either runner; switching is a dependency swap. Take loom if your app runs
+on Java 24+ and can take its JVM flag; otherwise take the platform runner, which needs neither but
+holds a platform thread per waiting dialog.
+
+| | `vaadin-uifiber-loom` | `vaadin-uifiber-platform` |
+|---|---|---|
+| Java at runtime | 24+ | 17+ |
+| JVM flags | `--add-opens java.base/java.lang=ALL-UNNAMED` | none |
+| HTTP requests served by | platform threads | any threads, virtual ones too |
+| A waiting dialog holds, beside the heap | about 1 KB | a platform thread: 30-70 KB of stack, and a kernel thread |
+| A waiting dialog holds in the heap, the dialog included | 18.5 KB | 15 KB |
+| Starting a UI fiber - every click under `vaadin-blocking-listeners` | 1.3 µs | 125-210 µs, a thread start |
+| A waiting UI fiber shows in `jstack` | no | yes |
+
+Measured with `./gradlew :testapp-<runner>:measure` on JDK 25 and an 8-vCPU VM, each UI fiber
+waiting in `BlockingDialogs.showAndAwait` a few frames below its listener: a simple project's
+numbers, so a minimum. A platform thread keeps the deepest stack it reached before it waits, so an
+app whose listeners run deep - through Spring's proxies and interceptors - pays more per waiting
+dialog. Its 1 MB default stack (`-Xss`) is reserved address space, not memory; the kernel's own
+memory per thread comes on top.
 
 ## Requirements
 
@@ -97,6 +123,9 @@ The loom runner additionally needs:
 - **HTTP requests served by platform threads**, not virtual ones - with Vaadin Boot,
   `new VaadinBoot().useVirtualThreadsIfAvailable(false)`. Virtual request threads are not verified
   yet: there a platform thread carries each step of a UI fiber while the request thread waits.
+
+The platform runner needs nothing more. Its HTTP requests may be served by virtual threads, as
+checked in Vaadin Boot's embedded Jetty.
 
 `vaadin-blocking-listeners` additionally needs:
 
@@ -210,7 +239,8 @@ What it changes, and what it leaves out:
   progress bar lets the user click into that `Grid` while its last selection change is half done. A
   modal dialog keeps those clicks out.
 - **A UI fiber for every call**, blocking or not: a `Grid` fetching rows as the user scrolls, an
-  `EAGER` text field, a poll. Under the loom runner, each is a virtual thread.
+  `EAGER` text field, a poll. Under the loom runner, each is a virtual thread; under the platform
+  runner, a platform thread's start ([Choosing a runner](#choosing-a-runner)).
 - **A listener's failure reaches the `ErrorHandler` without its component** -
   `ErrorEvent.getComponent()` is empty - and Vaadin's `RpcInvocationFailedEvent` doesn't fire;
   `RpcInvocationEndedEvent` fires once the listener ends or first waits.
@@ -276,6 +306,9 @@ The same under every runner:
 - **A waiting UI fiber does not survive session serialization.** A parked thread can't be serialized,
   so a session with an open blocking dialog loses that dialog's wait under session persistence or
   replication.
+- **A tab closed with a dialog waiting on a `@PreserveOnRefresh` route keeps its UI fiber** until
+  the session notices the missed heartbeats - about 15 minutes by default: heap under loom, a
+  platform thread under the platform runner.
 - **A servlet filter's thread-locals follow only through a `ThreadLocalCarrier`, and only from a
   request.** Without one they stay behind on the request thread; see
   [Thread-locals that servlet filters set](#thread-locals-that-servlet-filters-set). A UI fiber that a
@@ -284,7 +317,7 @@ The same under every runner:
 ## Running the demo
 
 ```bash
-./gradlew :testapp-loom:run
+./gradlew :testapp-loom:run      # or :testapp-platform:run, the same demo on the platform runner
 ```
 
 Then open [http://localhost:8080](http://localhost:8080): "Save changes before closing?", a delete
@@ -294,7 +327,7 @@ of what to check by hand.
 
 ## Credits
 
-The session-unlock runner grows out of [Matthias Perktold's demo](https://github.com/mperktold/blocking-dialogs/),
+The platform runner grows out of [Matthias Perktold's demo](https://github.com/mperktold/blocking-dialogs/),
 approaches 2 to 5 in [APPROACHES.md](APPROACHES.md); the loom runner follows the
 [vaadin.com blog post](https://vaadin.com/blog/tackling-blocking-dialogs-in-web-applications-with-vaadin).
 

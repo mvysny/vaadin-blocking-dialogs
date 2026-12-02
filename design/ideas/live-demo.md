@@ -1,6 +1,6 @@
 # Host the demo live
 
-Host `testapp-loom` (and later `testapp-session-unlock`) somewhere public, as vaadin-loom is on
+Host `testapp-loom` (and `testapp-platform`) somewhere public, as vaadin-loom is on
 v-herd. Deferred: not until the demo has been tried by hand.
 
 What it takes:
