@@ -9,7 +9,8 @@ pluggable runner: virtual threads on Java 24+, or plain platform threads on Java
 
 Read [Vaadin and Blocking Dialogs](https://mvysny.github.io/vaadin-blocking-dialogs/) on why this is
 such a hard thing to do in a web framework, and [APPROACHES.md](APPROACHES.md) for every way of
-doing it we know of: which work, which don't, and which this library implements.
+doing it we know of: which work, which don't, and which this library implements. Try the demo live
+at [vaadin-blocking-dialogs.v-herd.app](https://vaadin-blocking-dialogs.v-herd.app).
 
 ## Modules
 
@@ -313,6 +314,9 @@ The same under every runner:
   background thread starts or wakes gets none, just as it gets no Vaadin request.
 
 ## Running the demo
+
+The loom demo runs live at [vaadin-blocking-dialogs.v-herd.app](https://vaadin-blocking-dialogs.v-herd.app).
+To run it locally:
 
 ```bash
 ./gradlew :testapp-loom:run      # or :testapp-platform:run, the same demo on the platform runner
