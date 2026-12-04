@@ -3,6 +3,8 @@
 build
 target
 **/src/main/frontend/generated
+# the production bundle a production build leaves behind
+**/src/main/bundles
 out
 
 !**/src/main/dev-bundle/webapp/VAADIN/build
@@ -14,3 +16,4 @@ bin
 .project
 
 .vscode
+.playwright-mcp/

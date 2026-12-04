@@ -25,6 +25,14 @@ val verifyDesignTripwires = tasks.register<Exec>("verifyDesignTripwires") {
 }
 tasks.named("check") { dependsOn(verifyDesignTripwires) }
 
+// v-herd.app's buildpack runs `./gradlew stage`, then the Procfile starts the loom demo; its `vaadin`
+// block makes this a production build
+tasks.register("stage") {
+    description = "Builds the loom demo for production, as v-herd.app does."
+    group = "build"
+    dependsOn(":testapp-loom:installDist")
+}
+
 allprojects {
     group = "com.github.mvysny.vaadin-blocking-dialogs"
     version = "0.3-SNAPSHOT"

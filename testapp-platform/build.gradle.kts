@@ -15,6 +15,18 @@ java {
     targetCompatibility = JavaVersion.VERSION_21
 }
 
+// vaadin/flow#24841: the plugin packs the production token only into the build's first Vaadin app,
+// and the other starts in development mode and fails. Each app packs its own, then deletes it as the
+// plugin does, so that IDE runs stay in development mode.
+if (vaadin.effective.productionMode.get()) {
+    tasks.jar {
+        val cached = layout.buildDirectory.file("cached-flow-build-info.json")
+        val token = layout.buildDirectory.file("vaadin-build-frontend/META-INF/VAADIN/config/flow-build-info.json")
+        doFirst { cached.get().asFile.copyTo(token.get().asFile, overwrite = true) }
+        doLast { token.get().asFile.delete() }
+    }
+}
+
 dependencies {
     // the demo itself; this module adds only the runner, its servlet and the launcher
     implementation(project(":testapp-common"))

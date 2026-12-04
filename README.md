@@ -323,6 +323,9 @@ loop with Yes to all, a background import behind a progress dialog, F5 with a di
 the edge cases - each page shows its own source, blocking beside callbacks, and a "Try this" list
 of what to check by hand.
 
+`./gradlew stage` builds the loom demo in production mode, as [v-herd.app](https://mvysny.github.io/shepherd-traefik/user/)
+does; `testapp-loom/build/install/testapp-loom/bin/testapp-loom` then starts it.
+
 ## Credits
 
 The platform runner grows out of [Matthias Perktold's demo](https://github.com/mperktold/blocking-dialogs/),

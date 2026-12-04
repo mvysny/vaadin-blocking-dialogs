@@ -69,6 +69,7 @@ Every fact lives in exactly one of these; the others link to it.
 - `./gradlew :testapp-loom:browserTest` (or `:testapp-platform:`) — the demo in headless Chromium (`HEADLESS=false` to watch), installing Playwright's Chromium first; a failure leaves a screenshot in `testapp-<runner>/build/agent-report/`.
 - `./gradlew :vaadin-uifiber-loom:test --tests "*SomeTest"` — one test class by pattern.
 - `./gradlew :testapp-loom:run` (or `:testapp-platform:`) — the demo in embedded Jetty, http://localhost:8080.
+- `./gradlew stage` — the loom demo for production, into `testapp-loom/build/install/`: what v-herd.app's buildpack runs, on the JDK of `system.properties`, before `Procfile` starts it.
 - `./gradlew :testapp-loom:measure` (or `:testapp-platform:`) — what a UI fiber costs on that runner, printed: the README's numbers; `-Dmeasure.parked=10000` sets how many park.
 - `./gradlew clean build publish closeAndReleaseStagingRepositories` — release to Maven Central; the full steps are in `CONTRIBUTING.md`.
 
